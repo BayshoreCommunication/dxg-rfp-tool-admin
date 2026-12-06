@@ -73,22 +73,25 @@ export default function SigninPage() {
           </span>
         </label>
 
-        <label className="block">
-          <span className="mb-2 flex items-center justify-between gap-3 text-xs font-bold text-slate-600">
-            Password
+        {/* The link sits beside the label, not inside it: inside, it became part of the password
+            field's name and a click on it could focus the field. */}
+        <div className="block">
+          <div className="mb-2 flex items-center justify-between gap-3 text-xs font-bold text-slate-600">
+            <label htmlFor="admin-sign-in-password">Password</label>
             <Link
               href="/forgot-password"
               className="font-semibold text-[#009ca4] hover:text-[#007e85]"
             >
               Forgot password?
             </Link>
-          </span>
+          </div>
           <span className={inputWrapClass}>
             <KeyRound
               className="ml-3.5 h-4.5 w-4.5 shrink-0 text-slate-400"
               aria-hidden="true"
             />
             <input
+              id="admin-sign-in-password"
               type={showPassword ? "text" : "password"}
               placeholder="Enter your password"
               className="h-full w-full bg-transparent px-3.5 text-sm font-semibold text-[#20304b] outline-none placeholder:font-normal placeholder:text-slate-400"
@@ -112,7 +115,7 @@ export default function SigninPage() {
               )}
             </button>
           </span>
-        </label>
+        </div>
 
         {errorMessage ? (
           <p

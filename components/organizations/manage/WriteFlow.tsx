@@ -44,6 +44,27 @@ import { useEffect, useId, useRef, useState } from "react";
 
 type Props = { kind: OrganizationWrite; organization: ManagedOrganization };
 
+/* The status line in the page header ("Blocked since …" / "Not blocked.") is drawn once, on the
+   server. After a block or reactivation the flow tells it the API's answer through this event, so
+   the header matches the result without a second read of the organization. */
+const WRITE_DONE_EVENT = "rfpilot:organization-write-done";
+type WriteDoneDetail = { organizationId: string; blocked: { at: string | null } | null };
+
+const statusText = (blocked: { at: string | null } | null) => (blocked ? `${blockedSinceLabel(blocked)}.` : "Not blocked.");
+
+export function OrganizationWriteStatus({ organizationId, blocked }: { organizationId: string; blocked: { at: string | null } | null }) {
+  const [current, setCurrent] = useState(blocked);
+  useEffect(() => {
+    const listen = (event: Event) => {
+      const detail = (event as CustomEvent<WriteDoneDetail>).detail;
+      if (detail?.organizationId === organizationId) setCurrent(detail.blocked);
+    };
+    window.addEventListener(WRITE_DONE_EVENT, listen);
+    return () => window.removeEventListener(WRITE_DONE_EVENT, listen);
+  }, [organizationId]);
+  return <p className="mt-1 text-sm text-slate-600">{statusText(current)}</p>;
+}
+
 type Answered = ManagementResult<OrganizationBlockAnswer>;
 
 /** The one request a confirmed review makes. Only the checked reason of the review is sent. */
@@ -71,6 +92,12 @@ export default function WriteFlow({ kind, organization }: Props) {
     if (focusAfter.current === "form") formHeading.current?.focus();
     focusAfter.current = null;
   });
+
+  useEffect(() => {
+    if (!done) return;
+    const detail: WriteDoneDetail = { organizationId: organization.id, blocked: done.blocked ? { at: done.blockedAt } : null };
+    window.dispatchEvent(new CustomEvent(WRITE_DONE_EVENT, { detail }));
+  }, [done, organization.id]);
 
   const copy = WRITE_COPY[kind];
 
@@ -184,10 +211,11 @@ const ReasonField = ({ value, error, onChange }: { value: string; error?: string
   );
 };
 
-const EffectLists = () => (
+// The reactivate page shows the same lists, as what the block in force is doing now.
+const EffectLists = ({ current = false }: { current?: boolean }) => (
   <div className="grid gap-4 sm:grid-cols-2">
     <div>
-      <h3 className="text-sm font-bold text-[#20304b]">What a block does</h3>
+      <h3 className="text-sm font-bold text-[#20304b]">{current ? "What the block is doing now" : "What a block does"}</h3>
       <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-600">
         {BLOCK_EFFECTS.does.map((line) => (
           <li key={line}>{line}</li>
@@ -195,7 +223,7 @@ const EffectLists = () => (
       </ul>
     </div>
     <div>
-      <h3 className="text-sm font-bold text-[#20304b]">What it does not do</h3>
+      <h3 className="text-sm font-bold text-[#20304b]">{current ? "What it is not doing" : "What it does not do"}</h3>
       <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-600">
         {BLOCK_EFFECTS.doesNot.map((line) => (
           <li key={line}>{line}</li>
@@ -225,7 +253,7 @@ const FormBody = ({ kind, organization }: { kind: OrganizationWrite; organizatio
             {organization.blocked ? ` is blocked (${blockedSinceLabel(organization.blocked)}).` : " is blocked."} Reactivating it lets its members sign in again and makes vendor links, shared
             proposal pages and invitation links work again. Sessions the block ended stay ended, and paused background work runs at its next turn.
           </p>
-          <EffectLists />
+          <EffectLists current />
         </div>
       );
   }

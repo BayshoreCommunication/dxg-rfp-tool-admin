@@ -1,6 +1,8 @@
 import AiOperationsPage from "@/components/ai/AiOperationsPage";
 import type { AssistantQualityFilters } from "@/app/actions/aiOperations";
 
+export const metadata = { title: "AI operations" };
+
 type SearchParams = Promise<
   Record<string, string | string[] | undefined>
 >;

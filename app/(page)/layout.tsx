@@ -7,6 +7,8 @@ import "../globals.css";
 
 export const metadata = {
   metadataBase: new URL("https://dxg-rfp-tool-admin.vercel.app"),
+  // Pages set a short title ("Teams"); the template names the app after it.
+  title: { default: "RFPilot Admin", template: "%s | RFPilot Admin" },
 };
 
 export default async function RootLayout({

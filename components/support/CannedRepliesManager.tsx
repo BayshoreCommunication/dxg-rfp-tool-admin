@@ -83,14 +83,18 @@ export default function CannedRepliesManager({ initialReplies }: { initialReplie
           Title
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} className={`mt-1 ${inputClass}`} placeholder="Password reset steps" />
         </label>
-        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-          Body
-          <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} maxLength={5000} className={`mt-1 ${inputClass}`} placeholder="Hi {{first_name}} — to reset your password, open the sign-in page and choose Forgot password…" />
-          <span className="mt-1 block font-normal text-slate-500 dark:text-slate-400">
+        {/* The placeholder hint is outside the label, so the field's name is just "Body"; it is
+            tied to the field as its description instead. */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Body
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} maxLength={5000} aria-describedby="canned-reply-placeholders" className={`mt-1 ${inputClass}`} placeholder="Hi {{first_name}} — to reset your password, open the sign-in page and choose Forgot password…" />
+          </label>
+          <p id="canned-reply-placeholders" className="mt-1 text-xs font-normal text-slate-500 dark:text-slate-400">
             Placeholders filled in when inserted: <code>{"{{first_name}}"}</code>, <code>{"{{name}}"}</code>,{" "}
             <code>{"{{ticket_number}}"}</code>, <code>{"{{agent_name}}"}</code> (always “RFPilot support”).
-          </span>
-        </label>
+          </p>
+        </div>
         <button
           type="button"
           onClick={create}
@@ -104,7 +108,7 @@ export default function CannedRepliesManager({ initialReplies }: { initialReplie
 
       <section className="overflow-hidden rounded-2xl border border-[#dce5ee] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         {replies.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-slate-500">No canned replies yet. Save the first one on the left.</p>
+          <p className="px-5 py-10 text-center text-sm text-slate-500">No canned replies yet. Save the first one with the New canned reply form.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {replies.map((reply) => (

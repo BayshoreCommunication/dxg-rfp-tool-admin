@@ -149,10 +149,11 @@ export default function AdminUserFormModal(props: Props) {
             <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
               {/* Name */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="admin-user-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Full Name <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  id="admin-user-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -165,10 +166,11 @@ export default function AdminUserFormModal(props: Props) {
               {/* Email — create only */}
               {mode === "create" && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label htmlFor="admin-user-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Email <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    id="admin-user-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -181,7 +183,7 @@ export default function AdminUserFormModal(props: Props) {
 
               {/* Password */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="admin-user-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Password{" "}
                   {mode === "create" ? (
                     <span className="text-rose-500">*</span>
@@ -193,6 +195,7 @@ export default function AdminUserFormModal(props: Props) {
                 </label>
                 <div className="relative">
                   <input
+                    id="admin-user-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -204,9 +207,9 @@ export default function AdminUserFormModal(props: Props) {
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600 transition-colors"
-                    tabIndex={-1}
                   >
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
@@ -219,6 +222,7 @@ export default function AdminUserFormModal(props: Props) {
                   Role <span className="text-rose-500">*</span>
                 </label>
                 <SelectBox
+                  ariaLabel="Role"
                   value={role}
                   onValueChange={(nextRole) =>
                     setRole(nextRole as "admin" | "super_admin")

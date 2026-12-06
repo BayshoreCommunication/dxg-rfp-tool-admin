@@ -171,8 +171,10 @@ export default function ProposalDetail({ organizationId, data }: { organizationI
                 <>
                   <p className="truncate font-semibold text-[#20304b]">{owner.name || "Unnamed member"}</p>
                   {owner.email ? (
-                    <p className="flex items-center gap-1 truncate text-xs text-slate-500">
-                      <Mail className="h-3 w-3 shrink-0" aria-hidden="true" /> {owner.email}
+                    <p className="flex min-w-0 items-center gap-1 text-xs text-slate-500">
+                      <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      {/* truncate on the flex row itself never drew the ellipsis: the text needs its own box. */}
+                      <span className="min-w-0 truncate">{owner.email}</span>
                     </p>
                   ) : null}
                 </>

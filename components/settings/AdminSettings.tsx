@@ -176,7 +176,9 @@ export default function AdminSettings({
     setSavingProfile(true);
     const response = await updateAdminUserProfileAction({
       name,
-      phone: phone || undefined,
+      // Sent whenever it changed, an empty value included: "" clears a saved number. Unchanged,
+      // it is left out, as before.
+      phone: phone !== (profileData?.phone || "").trim() ? phone : undefined,
       avatarFile: selectedAvatarFile,
     });
     setSavingProfile(false);
@@ -217,7 +219,7 @@ export default function AdminSettings({
     setSuccess("");
 
     if (!passwordForm.oldPassword) {
-      setError("Old password is required.");
+      setError("Current password is required.");
       return;
     }
     if (!passwordForm.newPassword) {

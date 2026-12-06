@@ -102,9 +102,13 @@ export default function OrganizationAccount({ account, plans }: Props) {
               {name}
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Badge tone={standing.tone} title={standing.description}>
-                {standing.label}
-              </Badge>
+              {/* A blocked customer organization still has the "active" standing; showing
+                  "Active" beside "Blocked" contradicted it, so only Blocked is shown then. */}
+              {organization.blocked && organization.standing === "active" ? null : (
+                <Badge tone={standing.tone} title={standing.description}>
+                  {standing.label}
+                </Badge>
+              )}
               {plan.exempt ? <Badge tone="neutral">{accountPlanLabel(plan)}</Badge> : <PlanBadge plan={plan.plan} />}
               {organization.blocked ? <Badge tone="danger">Blocked</Badge> : null}
             </div>

@@ -1,5 +1,7 @@
 import UsersDetails from "@/components/users/UsersDetails";
 
+export const metadata = { title: "Users" };
+
 const page = () => {
   return (
     <div>

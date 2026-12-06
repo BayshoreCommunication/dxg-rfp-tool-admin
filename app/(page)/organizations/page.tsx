@@ -1,6 +1,8 @@
 import OrganizationsDirectory from "@/components/organizations/OrganizationsDirectory";
 import TopHeader from "@/components/organizations/TopHeader";
 
+export const metadata = { title: "Organizations" };
+
 type OrganizationsPageProps = {
   searchParams?: Promise<{
     search?: string;

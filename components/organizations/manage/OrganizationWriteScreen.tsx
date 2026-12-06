@@ -1,9 +1,8 @@
 import { getManagedOrganizationAction } from "@/app/actions/organizationManagement";
 import { cardClass, linkClass, ManageFailureState, ManageFrame, NotOfferedState } from "@/components/organizations/manage/ManageChrome";
-import WriteFlow from "@/components/organizations/manage/WriteFlow";
+import WriteFlow, { OrganizationWriteStatus } from "@/components/organizations/manage/WriteFlow";
 import { organizationAccountPath } from "@/lib/organizationAccount";
 import {
-  blockedSinceLabel,
   isManagementId,
   loadOrganizationWritePage,
   organizationLabel,
@@ -32,7 +31,7 @@ export default async function OrganizationWriteScreen({ organizationId, write }:
       <section className={`px-5 py-5 sm:px-6 ${cardClass}`} aria-label="Organization">
         <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#007f86]">{WRITE_COPY[write].title}</p>
         <h1 className="mt-1 break-words text-2xl font-extrabold tracking-[-0.03em] text-[#12213a]">{organizationLabel(organization)}</h1>
-        <p className="mt-1 text-sm text-slate-600">{organization.blocked ? `${blockedSinceLabel(organization.blocked)}.` : "Not blocked."}</p>
+        <OrganizationWriteStatus organizationId={organization.id} blocked={organization.blocked} />
       </section>
       {load.state === "not_offered" ? (
         <NotOfferedState
