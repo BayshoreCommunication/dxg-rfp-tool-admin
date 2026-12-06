@@ -220,7 +220,7 @@ export default function SignupPage() {
           className="space-y-5"
         >
           <div>
-            <p className="text-sm font-semibold text-[#20304b]">{email}</p>
+            <p className="text-sm font-semibold text-[#20304b] [overflow-wrap:anywhere]">{email}</p>
             <button
               type="button"
               onClick={() => {
