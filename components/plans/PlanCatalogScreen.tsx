@@ -19,11 +19,16 @@ import {
   type PlanCatalog,
 } from "@/lib/planCatalog";
 import EnforcementSwitches from "./EnforcementSwitches";
+import GracePeriod from "./GracePeriod";
 import { card, input, label, primary, secondary, td, th } from "./styles";
 
 const when = dateLabel;
 
-export default function PlanCatalogScreen({ catalog, history }: { catalog: PlanCatalog; history: CatalogChange[] | null }) {
+/** `graceDays` is null when this server has no billing yet (the panel is left out); `graceError`
+    says it couldn't be read, which is not the same. */
+export default function PlanCatalogScreen({ catalog, history, graceDays = null, graceError = null }: {
+  catalog: PlanCatalog; history: CatalogChange[] | null; graceDays?: number | null; graceError?: string | null;
+}) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [creating, setCreating] = useState(false);
@@ -140,6 +145,13 @@ export default function PlanCatalogScreen({ catalog, history }: { catalog: PlanC
       </section>
 
       <EnforcementSwitches switches={catalog.enforcement} registry={catalog.registry} />
+
+      {graceDays !== null && <GracePeriod graceDays={graceDays} />}
+      {graceError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          The grace period after a failed payment couldn&apos;t be loaded. Reload the page to try again.
+        </p>
+      )}
 
       <section className={card} aria-labelledby="rates-heading">
         <h2 id="rates-heading" className="text-lg font-bold text-[#12213a]">Credit rates</h2>
