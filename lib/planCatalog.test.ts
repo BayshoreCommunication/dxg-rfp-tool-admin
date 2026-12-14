@@ -1,8 +1,8 @@
-import { dateLabel, draftBody, localToIso, formFrom, limitLabel, parseCatalog, parsePreview, refusalText, type PlanCatalog } from "./planCatalog";
+import { switchMissing, dateLabel, draftBody, localToIso, formFrom, limitLabel, parseCatalog, parsePreview, refusalText, type PlanCatalog } from "./planCatalog";
 
 const registry: PlanCatalog["registry"] = {
-  limits: [{ key: "proposals", enforced: true }, { key: "seats", enforced: false }],
-  features: [{ key: "vendorResponses", enforced: true }, { key: "support", enforced: false }],
+  limits: [{ key: "proposals", enforced: true, mode: "report_only" }, { key: "seats", enforced: false, mode: "report_only" }],
+  features: [{ key: "vendorResponses", enforced: true, mode: "always" }, { key: "support", enforced: false, mode: "report_only" }],
 };
 const version = {
   version: 1, status: "published", allowancePeriod: "lifetime", limits: { proposals: 2, seats: null },
@@ -16,6 +16,26 @@ const catalog = {
 };
 
 describe("plan catalog helpers", () => {
+  it("reads each check's mode and the switches; an older answer without them still parses", () => {
+    const parsed = parseCatalog({ ...catalog, enforcement: [{ gate: "seats", mode: "enforce", updatedAt: "2026-12-14T00:00:00.000Z" }, { gate: "nope", mode: "enforce" }, { gate: "teams", mode: "off" }] });
+    expect(parsed?.enforcement).toEqual([{ gate: "seats", mode: "enforce", updatedAt: "2026-12-14T00:00:00.000Z" }]);
+    const older = parseCatalog({ ...catalog, registry: { limits: [{ key: "proposals", enforced: true }], features: [{ key: "support", enforced: false }] } });
+    expect(older?.registry.limits[0].mode).toBe("always");
+    expect(older?.registry.features[0].mode).toBe("report_only");
+    expect(older?.enforcement).toEqual([]);
+  });
+
+  it("turning a check on needs a 10-character reason and the name typed exactly; report only needs a reason", () => {
+    const name = "Seats";
+    expect(switchMissing({ target: "enforce", reason: "D2 decided by DXG", typed: "Seats", name })).toBeNull();
+    expect(switchMissing({ target: "enforce", reason: "ok", typed: "Seats", name })).toMatch(/10 to 500/);
+    expect(switchMissing({ target: "enforce", reason: "D2 decided by DXG", typed: "seats", name })).toMatch(/Type Seats/);
+    expect(switchMissing({ target: "enforce", reason: "D2 decided by DXG", typed: "", name })).toMatch(/Type Seats/);
+    expect(switchMissing({ target: "report_only", reason: "too", typed: "", name })).toBeNull();
+    expect(switchMissing({ target: "report_only", reason: "  ", typed: "", name })).toMatch(/3 to 500/);
+    expect(switchMissing({ target: "enforce", reason: "x".repeat(501), typed: "Seats", name })).toMatch(/10 to 500/);
+  });
+
   it("parses the catalog and refuses an answer that isn't one", () => {
     expect(parseCatalog(catalog)?.plans[0].versions[0].limits).toEqual({ proposals: 2, seats: null });
     expect(parseCatalog({ ...catalog, plans: [{ ...catalog.plans[0], visibility: "secret" }] })).toBeNull();

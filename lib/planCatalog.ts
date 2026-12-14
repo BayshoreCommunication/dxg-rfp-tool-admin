@@ -52,7 +52,84 @@ export const FEATURE_LABELS: Record<string, string> = {
   support: "Support",
 };
 
-export type RegistryEntry = { key: string; enforced: boolean };
+/** How a check runs (subscriptions phase 2c): "always" (enforced before 2c, no switch),
+    "report_only" (records what it would refuse, refuses nothing) or "enforce". */
+export type CheckMode = "always" | "report_only" | "enforce";
+export type RegistryEntry = { key: string; enforced: boolean; mode: CheckMode };
+export type EnforcementGate = (typeof ENFORCEMENT_GATES)[number];
+export type EnforcementSwitch = { gate: EnforcementGate; mode: "report_only" | "enforce"; updatedAt: string | null };
+
+/** The checks staff switch between report_only and enforce. Every one starts report_only. */
+export const ENFORCEMENT_GATES = [
+  "proposals", "aiCredits", "seats", "teams",
+  "sendToVendors", "assistant", "investmentGuidance", "microsoftSso", "support",
+] as const;
+export const isEnforcementGate = (value: unknown): value is EnforcementGate =>
+  typeof value === "string" && (ENFORCEMENT_GATES as readonly string[]).includes(value);
+
+/** What each switch checks, and what turning it on does, in plain words. */
+export const ENFORCEMENT_LABELS: Record<EnforcementGate, { name: string; checks: string; whenOn: string }> = {
+  proposals: {
+    name: "Monthly proposals",
+    checks: "Creating a proposal past a monthly allowance. Lifetime allowances are always enforced.",
+    whenOn: "Organizations on a monthly plan can't create a proposal once they've used this month's allowance.",
+  },
+  aiCredits: {
+    name: "AI credits",
+    checks: "Every AI request, against the credits the plan includes plus staff adjustments.",
+    whenOn: "AI requests are refused for an organization that has used the credits its plan includes, plus any adjustments.",
+  },
+  seats: {
+    name: "Seats",
+    checks: "Accepting an invitation and reactivating a member. Members already in are never removed.",
+    whenOn: "Invitations can't be accepted, and members can't be reactivated, once every seat on the plan is taken. Nobody already in is removed.",
+  },
+  teams: {
+    name: "Teams",
+    checks: "Creating a team. Existing teams are never archived.",
+    whenOn: "Organizations can't create a team once they have as many as their plan includes. Existing teams stay.",
+  },
+  sendToVendors: {
+    name: "Send to vendors",
+    checks: "Sending vendor invitation emails.",
+    whenOn: "Organizations whose plan doesn't include Send to vendors can't send vendor invitation emails.",
+  },
+  assistant: {
+    name: "Assistant",
+    checks: "Starting an assistant conversation and asking a question.",
+    whenOn: "Organizations whose plan doesn't include the Assistant can't start a conversation or ask a question. Past conversations stay readable.",
+  },
+  investmentGuidance: {
+    name: "Investment guidance",
+    checks: "Generating an investment guidance report.",
+    whenOn: "Organizations whose plan doesn't include Investment guidance can't generate a report.",
+  },
+  microsoftSso: {
+    name: "Microsoft sign-in",
+    checks: "Saving or testing a company sign-in connection. Turning it off is always allowed.",
+    whenOn: "Organizations whose plan doesn't include Microsoft sign-in can't save or test a connection. Turning it off stays allowed.",
+  },
+  support: {
+    name: "Support",
+    checks: "Opening a new support ticket. Replies are always allowed.",
+    whenOn: "Organizations whose plan doesn't include Support can't open a new ticket. Replies to open tickets stay allowed.",
+  },
+};
+
+/** A reason for turning a check on: it changes what every customer can do, so it says more. */
+export const ENFORCE_REASON_MIN = 10;
+export const REPORT_REASON_MIN = 3;
+
+/** What's still missing before a switch change can be sent, or null when it can be. */
+export const switchMissing = (input: { target: "report_only" | "enforce"; reason: string; typed: string; name: string }): string | null => {
+  const min = input.target === "enforce" ? ENFORCE_REASON_MIN : REPORT_REASON_MIN;
+  const reason = input.reason.trim();
+  if (reason.length < min || reason.length > 500) return `Give a reason of ${min} to 500 characters.`;
+  if (input.target === "enforce" && input.typed.trim() !== input.name) return `Type ${input.name} exactly to confirm.`;
+  return null;
+};
+
+export const MODE_LABELS: Record<CheckMode, string> = { always: "Always enforced", report_only: "Report only", enforce: "Enforced" };
 export type PlanVersion = {
   version: number;
   status: "draft" | "published";
@@ -77,6 +154,7 @@ export type CreditRule = { id: string; feature: string; unit: string; credits: n
 export type ModelPrice = { id: string; provider: string; model: string; inputMicrosPerMillion: number; outputMicrosPerMillion: number; effectiveFrom: string };
 export type PlanCatalog = {
   registry: { limits: RegistryEntry[]; features: RegistryEntry[] };
+  enforcement: EnforcementSwitch[];
   plans: CatalogPlan[];
   creditRules: CreditRule[];
   modelPrices: ModelPrice[];
@@ -154,9 +232,22 @@ const parseVersion = (value: unknown): PlanVersion | null => {
 
 const parseRegistry = (value: unknown): RegistryEntry[] | null => {
   if (!Array.isArray(value)) return null;
-  const entries = value.map((entry) => (isRecord(entry) && str(entry.key) && typeof entry.enforced === "boolean" ? { key: entry.key as string, enforced: entry.enforced } : null));
+  const entries = value.map((entry) => {
+    if (!isRecord(entry) || !str(entry.key) || typeof entry.enforced !== "boolean") return null;
+    // An older backend sends no mode: an enforced check then counts as "always".
+    const mode: CheckMode = entry.mode === "always" || entry.mode === "report_only" || entry.mode === "enforce"
+      ? entry.mode : entry.enforced ? "always" : "report_only";
+    return { key: entry.key as string, enforced: entry.enforced, mode };
+  });
   return entries.every(Boolean) ? (entries as RegistryEntry[]) : null;
 };
+
+/** The switches as the backend answered them; anything unreadable is left out (shown as missing). */
+export const parseEnforcement = (value: unknown): EnforcementSwitch[] =>
+  (Array.isArray(value) ? value : []).flatMap((entry): EnforcementSwitch[] =>
+    isRecord(entry) && isEnforcementGate(entry.gate) && (entry.mode === "report_only" || entry.mode === "enforce")
+      ? [{ gate: entry.gate, mode: entry.mode, updatedAt: dateText(entry.updatedAt) }]
+      : []);
 
 /** The catalog as the backend answered it, or null when the answer isn't one. */
 export const parseCatalog = (data: unknown): PlanCatalog | null => {
@@ -188,7 +279,8 @@ export const parseCatalog = (data: unknown): PlanCatalog | null => {
     inputMicrosPerMillion: int(price.inputMicrosPerMillion) ?? 0, outputMicrosPerMillion: int(price.outputMicrosPerMillion) ?? 0,
     effectiveFrom: dateText(price.effectiveFrom) ?? "",
   }));
-  return { registry: { limits, features }, plans, creditRules, modelPrices };
+  const enforcement = parseEnforcement(data.enforcement);
+  return { registry: { limits, features }, enforcement, plans, creditRules, modelPrices };
 };
 
 export const parsePreview = (data: unknown): PublishPreview | null => {
@@ -254,6 +346,7 @@ export const CHANGE_LABELS: Record<string, string> = {
   organizations_moved: "Organizations moved",
   credit_rule_added: "Credit rate added",
   model_price_added: "Model price added",
+  enforcement_changed: "Check switched",
 };
 
 /** What staff are told for each refusal the backend can give; its message text is never shown. */
@@ -263,7 +356,7 @@ const REFUSALS: Record<string, string> = {
   PLAN_NOT_FOUND: "That plan or draft no longer exists. Reload the page.",
   NO_DRAFT: "This plan has no draft. Reload the page.",
   DRAFT_CHANGED: "The draft changed since you reviewed it. Review it again before publishing.",
-  MONTHLY_NOT_ENFORCED: "Monthly allowances aren't enforced yet, so a monthly version can't be published.",
+  MONTHLY_NOT_ENFORCED: "This server doesn't count monthly allowances yet, so a monthly version can't be published.",
   FALLBACK_PLAN_REQUIRED: "The free trial must stay available with a lifetime allowance.",
   NO_PUBLISHED_VERSION: "This plan has no published version yet.",
   CATALOG_CONFLICT: "That already exists. Reload and try again.",
