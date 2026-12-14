@@ -18,6 +18,7 @@ import {
   getPlanCatalogAction,
   publishDraftAction,
   saveDraftAction,
+  setEnforcementAction,
 } from "./planCatalog";
 
 const mockedFetch = jest.mocked(authenticatedBackendFetch);
@@ -83,7 +84,7 @@ describe("plan catalog actions", () => {
     for (const match of screen.matchAll(/<Link[^>]*>/g)) expect(match[0]).toMatch(/prefetch=\{false\}/);
     const actions = readFileSync(join(process.cwd(), "app/actions/planCatalog.ts"), "utf8");
     const exported = [...actions.matchAll(/export async function (\w+)/g)].map((m) => m[1]);
-    expect(exported.length).toBe(11);
+    expect(exported.length).toBe(12);
     // Each exported body, up to the next export: the staff check comes before its one request.
     const bodies = actions.split(/export async function /).slice(1);
     for (const body of bodies) {
@@ -127,5 +128,27 @@ describe("plan catalog actions", () => {
   it("reports a publish whose move failed with moved: null", async () => {
     mockedFetch.mockResolvedValue(json(200, { success: true, data: { published: { version: 2 }, held: 0, moved: null, catalog } }));
     await expect(publishDraftAction("free_trial", { version: 2, mode: "now", reason: "go live" })).resolves.toEqual({ ok: true, data: { version: 2, held: 0, moved: null } });
+  });
+
+  it("switches a check with a checked mode and reason, and refuses anything else before asking", async () => {
+    await expect(setEnforcementAction("vendorResponses", { mode: "enforce", reason: "D6 decided" })).resolves.toMatchObject({ ok: false });
+    await expect(setEnforcementAction("../plans", { mode: "enforce", reason: "D6 decided" })).resolves.toMatchObject({ ok: false });
+    await expect(setEnforcementAction("seats", { mode: "off", reason: "D6 decided" })).resolves.toMatchObject({ ok: false });
+    await expect(setEnforcementAction("seats", { mode: "enforce", reason: "x" })).resolves.toMatchObject({ ok: false });
+    await expect(setEnforcementAction("seats", { mode: "enforce", reason: "ok go" })).resolves.toMatchObject({ ok: false });
+    mockedStaff.mockResolvedValue("not_staff");
+    await expect(setEnforcementAction("seats", { mode: "enforce", reason: "D2 decided" })).resolves.toMatchObject({ ok: false });
+    expect(mockedFetch).not.toHaveBeenCalled();
+    mockedStaff.mockResolvedValue("staff");
+    mockedFetch.mockResolvedValue(json(200, { success: true, data: { ...catalog, enforcement: [{ gate: "seats", mode: "enforce", updatedAt: null }] } }));
+    const result = await setEnforcementAction("seats", { mode: "enforce", reason: " D2 decided ", organizationId: "a".repeat(24) });
+    const [url, init] = mockedFetch.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/v1\/admin\/plan-catalog\/enforcement\/seats$/);
+    expect(init).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(String(init?.body))).toEqual({ mode: "enforce", reason: "D2 decided" });
+    expect(result).toMatchObject({ ok: true, data: { enforcement: [{ gate: "seats", mode: "enforce" }] } });
+    // A backend without the route: nothing was changed, and staff are told so.
+    mockedFetch.mockResolvedValue(json(404, { success: false }));
+    await expect(setEnforcementAction("teams", { mode: "report_only", reason: "back off" })).resolves.toEqual({ ok: false, error: "This server can't switch plan checks yet. Nothing was changed." });
   });
 });

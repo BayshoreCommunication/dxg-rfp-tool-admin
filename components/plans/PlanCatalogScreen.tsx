@@ -18,6 +18,7 @@ import {
   type CatalogChange,
   type PlanCatalog,
 } from "@/lib/planCatalog";
+import EnforcementSwitches from "./EnforcementSwitches";
 import { card, input, label, primary, secondary, td, th } from "./styles";
 
 const when = dateLabel;
@@ -137,6 +138,8 @@ export default function PlanCatalogScreen({ catalog, history }: { catalog: PlanC
           </table>
         </div>
       </section>
+
+      <EnforcementSwitches switches={catalog.enforcement} registry={catalog.registry} />
 
       <section className={card} aria-labelledby="rates-heading">
         <h2 id="rates-heading" className="text-lg font-bold text-[#12213a]">Credit rates</h2>

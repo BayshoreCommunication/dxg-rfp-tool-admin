@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { BACKEND_URL } from "@/lib/config";
 import {
   CREDIT_FEATURES,
+  ENFORCE_REASON_MIN,
+  isEnforcementGate,
   PLAN_KEY,
   parseCatalog,
   parseHistory,
@@ -287,5 +289,24 @@ export async function addModelPriceAction(input: unknown): Promise<CatalogResult
     },
   }, catalogFrom);
   if (result.ok) refresh();
+  return result;
+}
+
+/** Switches one check between "report_only" (record what it would refuse) and "enforce" (phase 2c). */
+export async function setEnforcementAction(gate: string, input: unknown): Promise<CatalogResult<PlanCatalog>> {
+  const refusal = await staffRefusal();
+  if (refusal) return refusal;
+  if (!isEnforcementGate(gate)) return invalid("That isn't a plan check.");
+  const fields = fieldsOf(input);
+  if (fields.mode !== "report_only" && fields.mode !== "enforce") return invalid("Choose report only or enforced.");
+  const reason = reasonOf(fields.reason);
+  // Turning a check on changes what every customer can do: it needs a fuller reason.
+  if (!reason || (fields.mode === "enforce" && reason.length < ENFORCE_REASON_MIN)) {
+    return invalid(`Say why you're making this change (${fields.mode === "enforce" ? ENFORCE_REASON_MIN : 3}–500 characters).`);
+  }
+  const result = await ask(`/enforcement/${encodeURIComponent(gate)}`, { method: "PUT", body: { mode: fields.mode, reason } }, catalogFrom);
+  if (result.ok) refresh();
+  // A 404 without a code: this backend has no switch route yet, so nothing was changed.
+  else if (result.error === refusalText(404, null, true) && !result.code) return invalid("This server can't switch plan checks yet. Nothing was changed.");
   return result;
 }
