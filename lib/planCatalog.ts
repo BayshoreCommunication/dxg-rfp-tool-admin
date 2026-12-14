@@ -129,6 +129,24 @@ export const switchMissing = (input: { target: "report_only" | "enforce"; reason
   return null;
 };
 
+/** Subscriptions phase 3b (D7): days an organization keeps its plan after a failed payment. */
+export const GRACE_DAYS_MAX = 60;
+export const GRACE_REASON_MIN = 10;
+export const parseGraceDays = (value: unknown): number | null => {
+  const days = isRecord(value) ? value.graceDays : undefined;
+  return typeof days === "number" && Number.isInteger(days) && days >= 0 && days <= GRACE_DAYS_MAX ? days : null;
+};
+/** What's still missing before a grace period change can be sent, or null when it can be. */
+export const graceMissing = (input: { days: string; reason: string; current: number }): string | null => {
+  const raw = input.days.trim();
+  const days = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isInteger(days) || days > GRACE_DAYS_MAX) return `Enter a whole number of days from 0 to ${GRACE_DAYS_MAX}.`;
+  if (days === input.current) return `The grace period is already ${input.current} ${input.current === 1 ? "day" : "days"}.`;
+  const reason = input.reason.trim();
+  if (reason.length < GRACE_REASON_MIN || reason.length > 500) return `Give a reason of ${GRACE_REASON_MIN} to 500 characters.`;
+  return null;
+};
+
 export const MODE_LABELS: Record<CheckMode, string> = { always: "Always enforced", report_only: "Report only", enforce: "Enforced" };
 export type PlanVersion = {
   version: number;
@@ -347,6 +365,8 @@ export const CHANGE_LABELS: Record<string, string> = {
   credit_rule_added: "Credit rate added",
   model_price_added: "Model price added",
   enforcement_changed: "Check switched",
+  stripe_price_recorded: "Stripe price recorded",
+  billing_setting_changed: "Grace period changed",
 };
 
 /** What staff are told for each refusal the backend can give; its message text is never shown. */
@@ -362,6 +382,7 @@ const REFUSALS: Record<string, string> = {
   CATALOG_CONFLICT: "That already exists. Reload and try again.",
   CATALOG_IMMUTABLE: "Published versions and plan keys can't be changed. Save a new draft instead.",
   PLAN_CATALOG_FORBIDDEN: "Only RFPilot staff can edit plans.",
+  INVALID_GRACE_DAYS: "The grace period is a whole number of days from 0 to 60.",
 };
 const STATUS_REFUSALS: Record<number, string> = {
   401: "Your session has ended. Sign in again.",

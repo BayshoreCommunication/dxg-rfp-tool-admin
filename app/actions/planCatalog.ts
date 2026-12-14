@@ -5,7 +5,10 @@ import { BACKEND_URL } from "@/lib/config";
 import {
   CREDIT_FEATURES,
   ENFORCE_REASON_MIN,
+  GRACE_DAYS_MAX,
+  GRACE_REASON_MIN,
   isEnforcementGate,
+  parseGraceDays,
   PLAN_KEY,
   parseCatalog,
   parseHistory,
@@ -30,7 +33,8 @@ import { checkStaffAdmin } from "@/lib/server/staffAdmin";
 
 const API = `${BACKEND_URL}/api/v1/admin/plan-catalog`;
 
-export type CatalogResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
+/** `status` is the backend's HTTP status when it answered; absent when it didn't (network, timeout). */
+export type CatalogResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; status?: number };
 
 const fieldsOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -79,7 +83,7 @@ const ask = async <T>(
     });
     const body = (await response.json().catch(() => null)) as { data?: unknown; code?: unknown } | null;
     if (!response.ok) {
-      return { ok: false, error: refusalText(response.status, body?.code, write), ...(typeof body?.code === "string" ? { code: body.code } : {}) };
+      return { ok: false, error: refusalText(response.status, body?.code, write), status: response.status, ...(typeof body?.code === "string" ? { code: body.code } : {}) };
     }
     const data = parse(body?.data);
     return data === null ? unknown : { ok: true, data };
@@ -307,6 +311,34 @@ export async function setEnforcementAction(gate: string, input: unknown): Promis
   const result = await ask(`/enforcement/${encodeURIComponent(gate)}`, { method: "PUT", body: { mode: fields.mode, reason } }, catalogFrom);
   if (result.ok) refresh();
   // A 404 without a code: this backend has no switch route yet, so nothing was changed.
-  else if (result.error === refusalText(404, null, true) && !result.code) return invalid("This server can't switch plan checks yet. Nothing was changed.");
+  else if (result.status === 404 && !result.code) return invalid("This server can't switch plan checks yet. Nothing was changed.");
+  return result;
+}
+
+/** The grace period after a failed payment (subscriptions phase 3b, D7). Null data means this
+    server has no billing yet; the page then leaves the panel out. */
+export async function getGraceDaysAction(): Promise<CatalogResult<number | null>> {
+  const refusal = await staffRefusal();
+  if (refusal) return refusal;
+  const result = await ask("/billing/grace-days", { method: "GET" }, (data) => parseGraceDays(data));
+  // A 404 without a code: this backend has no billing routes yet.
+  if (!result.ok && result.status === 404 && !result.code) return { ok: true, data: null };
+  return result;
+}
+
+/** Changes the grace period: applies to every organization whose payment fails from now on and to
+    those already in their grace period. Needs a reason of at least 10 characters. */
+export async function setGraceDaysAction(input: unknown): Promise<CatalogResult<number>> {
+  const refusal = await staffRefusal();
+  if (refusal) return refusal;
+  const fields = fieldsOf(input);
+  const graceDays = intIn(fields.graceDays, 0, GRACE_DAYS_MAX);
+  if (graceDays === null) return invalid(`The grace period is a whole number of days from 0 to ${GRACE_DAYS_MAX}.`);
+  const reason = reasonOf(fields.reason);
+  if (!reason || reason.length < GRACE_REASON_MIN) return invalid(`Give a reason of ${GRACE_REASON_MIN} to 500 characters.`);
+  const result = await ask("/billing/grace-days", { method: "PUT", body: { graceDays, reason } }, (data) => parseGraceDays(data));
+  if (result.ok) refresh();
+  // A 404 without a code: this backend has no billing routes, so nothing was changed.
+  else if (result.status === 404 && !result.code) return invalid("This server can't change the grace period yet. Nothing was changed.");
   return result;
 }

@@ -1,4 +1,4 @@
-import { switchMissing, dateLabel, draftBody, localToIso, formFrom, limitLabel, parseCatalog, parsePreview, refusalText, type PlanCatalog } from "./planCatalog";
+import { graceMissing, parseGraceDays, switchMissing, dateLabel, draftBody, localToIso, formFrom, limitLabel, parseCatalog, parsePreview, refusalText, type PlanCatalog } from "./planCatalog";
 
 const registry: PlanCatalog["registry"] = {
   limits: [{ key: "proposals", enforced: true, mode: "report_only" }, { key: "seats", enforced: false, mode: "report_only" }],
@@ -16,6 +16,19 @@ const catalog = {
 };
 
 describe("plan catalog helpers", () => {
+  it("checks a grace period change: whole days 0 to 60, a real change, a reason of 10 or more", () => {
+    expect(graceMissing({ days: "14", reason: "Board decided this", current: 7 })).toBeNull();
+    expect(graceMissing({ days: "0", reason: "Board decided this", current: 7 })).toBeNull();
+    for (const days of ["61", "-1", "2.5", "", "7d", "100"]) {
+      expect(graceMissing({ days, reason: "Board decided this", current: 7 })).toMatch(/0 to 60/);
+    }
+    expect(graceMissing({ days: "7", reason: "Board decided this", current: 7 })).toMatch(/already 7 days/);
+    expect(graceMissing({ days: "1", reason: "Board decided this", current: 1 })).toMatch(/already 1 day\./);
+    expect(graceMissing({ days: "14", reason: "short", current: 7 })).toMatch(/10 to 500/);
+    expect(parseGraceDays({ graceDays: 7 })).toBe(7);
+    for (const value of [{ graceDays: 61 }, { graceDays: "7" }, null, 7]) expect(parseGraceDays(value)).toBeNull();
+  });
+
   it("reads each check's mode and the switches; an older answer without them still parses", () => {
     const parsed = parseCatalog({ ...catalog, enforcement: [{ gate: "seats", mode: "enforce", updatedAt: "2026-12-14T00:00:00.000Z" }, { gate: "nope", mode: "enforce" }, { gate: "teams", mode: "off" }] });
     expect(parsed?.enforcement).toEqual([{ gate: "seats", mode: "enforce", updatedAt: "2026-12-14T00:00:00.000Z" }]);

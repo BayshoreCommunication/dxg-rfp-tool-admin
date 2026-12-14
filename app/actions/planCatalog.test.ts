@@ -19,6 +19,8 @@ import {
   publishDraftAction,
   saveDraftAction,
   setEnforcementAction,
+  getGraceDaysAction,
+  setGraceDaysAction,
 } from "./planCatalog";
 
 const mockedFetch = jest.mocked(authenticatedBackendFetch);
@@ -70,7 +72,7 @@ describe("plan catalog actions", () => {
   it("shows fixed wording for refusals, and an unconfirmed write as maybe saved", async () => {
     mockedFetch.mockResolvedValueOnce(json(409, { success: false, code: "DRAFT_CHANGED", message: "internal detail" }));
     const refused = await publishDraftAction("free_trial", { version: 2, mode: "now", reason: "go live" });
-    expect(refused).toEqual({ ok: false, error: expect.stringMatching(/Review it again/), code: "DRAFT_CHANGED" });
+    expect(refused).toEqual({ ok: false, error: expect.stringMatching(/Review it again/), code: "DRAFT_CHANGED", status: 409 });
     expect(JSON.stringify(refused)).not.toMatch(/internal detail/);
     mockedFetch.mockRejectedValueOnce(new Error("socket hang up"));
     await expect(addCreditRuleAction({ feature: "proposal_draft", unit: "run", credits: 1, reason: "new rate" })).resolves.toEqual({
@@ -84,7 +86,7 @@ describe("plan catalog actions", () => {
     for (const match of screen.matchAll(/<Link[^>]*>/g)) expect(match[0]).toMatch(/prefetch=\{false\}/);
     const actions = readFileSync(join(process.cwd(), "app/actions/planCatalog.ts"), "utf8");
     const exported = [...actions.matchAll(/export async function (\w+)/g)].map((m) => m[1]);
-    expect(exported.length).toBe(12);
+    expect(exported.length).toBe(14);
     // Each exported body, up to the next export: the staff check comes before its one request.
     const bodies = actions.split(/export async function /).slice(1);
     for (const body of bodies) {
@@ -150,5 +152,53 @@ describe("plan catalog actions", () => {
     // A backend without the route: nothing was changed, and staff are told so.
     mockedFetch.mockResolvedValue(json(404, { success: false }));
     await expect(setEnforcementAction("teams", { mode: "report_only", reason: "back off" })).resolves.toEqual({ ok: false, error: "This server can't switch plan checks yet. Nothing was changed." });
+  });
+
+  it("a network failure while switching a check is never reported as 'nothing was changed'", async () => {
+    mockedFetch.mockRejectedValue(new Error("timeout"));
+    const result = await setEnforcementAction("teams", { mode: "report_only", reason: "back off" });
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/may or may not have been saved/) });
+  });
+
+  it("reads and changes the grace period after a failed payment (phase 3b)", async () => {
+    mockedFetch.mockResolvedValue(json(200, { success: true, data: { graceDays: 7 } }));
+    await expect(getGraceDaysAction()).resolves.toEqual({ ok: true, data: 7 });
+    expect(String(mockedFetch.mock.calls[0][0])).toMatch(/\/api\/v1\/admin\/plan-catalog\/billing\/grace-days$/);
+    // A backend without billing: the panel is left out, not an error.
+    mockedFetch.mockResolvedValue(json(404, { success: false }));
+    await expect(getGraceDaysAction()).resolves.toEqual({ ok: true, data: null });
+    mockedFetch.mockRejectedValue(new Error("down"));
+    await expect(getGraceDaysAction()).resolves.toMatchObject({ ok: false });
+
+    mockedFetch.mockReset();
+    for (const bad of [-1, 61, 2.5, "7"]) {
+      await expect(setGraceDaysAction({ graceDays: bad, reason: "Board decided this" })).resolves.toMatchObject({ ok: false });
+    }
+    await expect(setGraceDaysAction({ graceDays: 10, reason: "short" })).resolves.toMatchObject({ ok: false });
+    expect(mockedFetch).not.toHaveBeenCalled();
+    mockedStaff.mockResolvedValue("not_staff");
+    await expect(setGraceDaysAction({ graceDays: 10, reason: "Board decided this" })).resolves.toMatchObject({ ok: false });
+    expect(mockedFetch).not.toHaveBeenCalled();
+
+    mockedStaff.mockResolvedValue("staff");
+    mockedFetch.mockResolvedValue(json(200, { success: true, data: { graceDays: 10 } }));
+    await expect(setGraceDaysAction({ graceDays: 10, reason: " Board decided this ", extra: "x" })).resolves.toEqual({ ok: true, data: 10 });
+    const [, init] = mockedFetch.mock.calls[0];
+    expect(init).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(String(init?.body))).toEqual({ graceDays: 10, reason: "Board decided this" });
+    mockedFetch.mockResolvedValue(json(400, { success: false, code: "INVALID_GRACE_DAYS" }));
+    await expect(setGraceDaysAction({ graceDays: 10, reason: "Board decided this" })).resolves.toMatchObject({ ok: false, error: "The grace period is a whole number of days from 0 to 60." });
+    mockedFetch.mockResolvedValue(json(404, { success: false }));
+    await expect(setGraceDaysAction({ graceDays: 10, reason: "Board decided this" })).resolves.toEqual({ ok: false, error: "This server can't change the grace period yet. Nothing was changed." });
+    mockedFetch.mockRejectedValue(new Error("timeout"));
+    await expect(setGraceDaysAction({ graceDays: 10, reason: "Board decided this" })).resolves.toMatchObject({ ok: false, error: expect.stringMatching(/may or may not have been saved/) });
+  });
+
+  it("the grace panel opens with the value saved now, and a failed read is said, not hidden", () => {
+    const panel = readFileSync(join(process.cwd(), "components/plans/GracePeriod.tsx"), "utf8");
+    const open = panel.slice(panel.indexOf("const open = () => {"), panel.indexOf("const close ="));
+    expect(open).toMatch(/setDays\(String\(graceDays\)\)/);
+    const page = readFileSync(join(process.cwd(), "app/(page)/plans/page.tsx"), "utf8");
+    expect(page).toMatch(/graceError=\{grace\.ok \? null : grace\.error\}/);
   });
 });
