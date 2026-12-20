@@ -37,7 +37,7 @@ const pillClass = (active: boolean) =>
 /* A page never links to the address it is already showing: following such a link would be one
    more recorded read for nothing. The current item is text. */
 
-/** The five sections of an organization's content. Shown on the detail page and on every section. */
+/** The six sections of an organization (five of content, and Usage and billing). Shown on the detail page and on every section. */
 export const OrganizationSectionNav = ({
   organizationId,
   active,
