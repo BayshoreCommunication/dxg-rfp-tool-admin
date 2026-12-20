@@ -4,11 +4,20 @@ import ClientSearchForm from "@/components/shared/ClientSearchForm";
 import { organizationAccountPath } from "@/lib/organizationAccount";
 import { countLabel } from "@/lib/plural";
 import {
+  BILLING_FILTERS,
+  USAGE_FILTERS,
+  billingRowOf,
+  billingStatusLabel,
+  meterPercent,
   planLabel,
   usageLabel,
   usagePercent,
+  type BillingRow,
+  type ListFilters,
+  type Meter,
   type OrganizationPlanItem,
   type PlanFeatures,
+  type PlanOption,
 } from "@/lib/organizationPlans";
 import {
   AlertCircle,
@@ -24,7 +33,10 @@ import ChangePlanButton from "./ChangePlanButton";
 type Props = {
   search?: string;
   page?: number;
+  filters?: ListFilters;
 };
+
+const NO_FILTERS: ListFilters = { plan: null, billing: null, usage: null };
 
 const formatDate = (isoDate?: string | null) => {
   if (!isoDate) return "—";
@@ -76,6 +88,133 @@ export const Usage = ({ organization }: { organization: OrganizationPlanItem }) 
   );
 };
 
+/* Subscriptions phase 5b: one limit as a bar ("3 of 10"), red once it is reached, amber from 80%. */
+const MeterBar = ({ label, meter, organizationName }: { label: string; meter: Meter; organizationName: string }) => {
+  const percent = meterPercent(meter);
+  const tone = percent === null ? "" : percent >= 100 ? "bg-rose-500" : percent >= 80 ? "bg-amber-500" : "bg-[#00aeb5]";
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-2 text-[11px]">
+        <span className="font-semibold text-slate-500">{label}</span>
+        <span className="tabular-nums font-semibold text-[#34445f]">
+          {meter.used.toLocaleString("en-US")}
+          {meter.limit === null ? " · no limit" : ` of ${meter.limit.toLocaleString("en-US")}`}
+        </span>
+      </div>
+      {percent !== null && meter.limit !== null ? (
+        <div
+          className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+          role="progressbar"
+          aria-label={`${label} used by ${organizationName}`}
+          aria-valuemin={0}
+          aria-valuemax={meter.limit}
+          aria-valuenow={Math.min(meter.used, meter.limit)}
+        >
+          <div className={`h-full rounded-full ${tone}`} style={{ width: `${percent}%` }} />
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+/** Proposals, AI credits and seats against the plan's limits; the old proposals-only view without billing. */
+const LimitsUsage = ({ organization, billing }: { organization: OrganizationPlanItem; billing: BillingRow | null }) => {
+  if (!billing) return <Usage organization={organization} />;
+  const name = organization.name || "this organization";
+  return (
+    <div className="max-w-[220px] space-y-1.5">
+      <MeterBar label="Proposals" meter={billing.usage.proposals} organizationName={name} />
+      {billing.usage.aiCredits ? <MeterBar label="AI credits" meter={billing.usage.aiCredits} organizationName={name} /> : null}
+      <MeterBar label="Seats" meter={billing.usage.seats} organizationName={name} />
+      {billing.period ? <p className="text-[10px] text-slate-400">This month (UTC)</p> : null}
+    </div>
+  );
+};
+
+const BILLING_TONES: Record<string, string> = {
+  Subscribed: "bg-emerald-50 text-emerald-700",
+  "Payment failed": "bg-rose-50 text-rose-700",
+  Canceling: "bg-amber-50 text-amber-700",
+  Canceled: "bg-slate-100 text-slate-600",
+  "No subscription": "bg-slate-100 text-slate-600",
+};
+
+/** Billing status with the date that matters: grace end, cancellation, or renewal. */
+const Billing = ({ billing, readable }: { billing: BillingRow | null; readable: boolean }) => {
+  if (!billing) {
+    return readable ? <span className="text-xs text-slate-400">Unavailable</span> : <span className="text-xs text-slate-400">—</span>;
+  }
+  const label = billingStatusLabel(billing);
+  const date = billing.status === "past_due" && billing.graceEndsAt
+    ? `Grace period ends ${formatDate(billing.graceEndsAt)}`
+    : billing.renewsAt
+      ? `${billing.cancelsAtPeriodEnd ? "Ends" : "Renews"} ${formatDate(billing.renewsAt)}`
+      : null;
+  return (
+    <div className="min-w-0">
+      <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ${BILLING_TONES[label]}`}>{label}</span>
+      {date ? <p className="mt-1 text-[11px] text-slate-500">{date}</p> : null}
+    </div>
+  );
+};
+
+const selectClass =
+  "h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-[#20304b] outline-none focus:border-[#00aeb5] focus:ring-4 focus:ring-cyan-500/10";
+
+/* A plain GET form: it works without JavaScript and keeps the search. Changing a filter starts at page 1. */
+const FilterBar = ({ search, filters, plans }: { search: string; filters: ListFilters; plans: PlanOption[] }) => {
+  const active = Boolean(filters.plan || filters.billing || filters.usage);
+  const planChoices = filters.plan && !plans.some((plan) => plan.id === filters.plan)
+    ? [...plans, { id: filters.plan, proposalLimit: null, features: { vendorResponses: false, proposalIntelligence: false } }]
+    : plans;
+  return (
+    <form method="get" action="/organizations" className="flex flex-wrap items-end gap-3 border-b border-slate-100 px-5 py-3 sm:px-6" aria-label="Filter organizations">
+      {search.trim() ? <input type="hidden" name="search" value={search.trim()} /> : null}
+      <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-[0.045em] text-slate-500">
+        Plan
+        <select name="plan" defaultValue={filters.plan ?? ""} className={selectClass}>
+          <option value="">All plans</option>
+          {planChoices.map((plan) => (
+            <option key={plan.id} value={plan.id}>{planLabel(plan.id)}</option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-[0.045em] text-slate-500">
+        Billing
+        <select name="billing" defaultValue={filters.billing ?? ""} className={selectClass}>
+          <option value="">Any billing</option>
+          {BILLING_FILTERS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-[0.045em] text-slate-500">
+        Usage
+        <select name="usage" defaultValue={filters.usage ?? ""} className={selectClass}>
+          <option value="">Any usage</option>
+          {USAGE_FILTERS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="submit"
+        className="h-10 rounded-xl bg-[#00aeb5] px-4 text-sm font-bold text-white transition hover:bg-[#009ca4] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-500/20"
+      >
+        Apply filters
+      </button>
+      {active ? (
+        <Link
+          href={search.trim() ? `/organizations?${new URLSearchParams({ search: search.trim() }).toString()}` : "/organizations"}
+          className="h-10 content-center text-sm font-bold text-[#008f96] underline-offset-2 hover:underline"
+        >
+          Clear filters
+        </Link>
+      ) : null}
+    </form>
+  );
+};
+
 const Feature = ({ label, unlocked }: { label: string; unlocked: boolean }) => (
   <span
     className={`inline-flex items-center gap-1.5 text-xs ${unlocked ? "font-semibold text-emerald-700" : "text-slate-400"}`}
@@ -118,6 +257,7 @@ const OrganizationName = ({ organization }: { organization: OrganizationPlanItem
         </span>
       ) : null}
     </p>
+    {organization.createdAt ? <p className="mt-0.5 text-[11px] text-slate-400">Created {formatDate(organization.createdAt)}</p> : null}
   </div>
 );
 
@@ -155,8 +295,10 @@ export const OrganizationsDirectorySkeleton = () => (
   </section>
 );
 
-export default async function OrganizationsDirectory({ search = "", page = 1 }: Props) {
-  const response = await listOrganizationPlansAction(search, page);
+export default async function OrganizationsDirectory({ search = "", page = 1, filters = NO_FILTERS }: Props) {
+  const response = await listOrganizationPlansAction(search, page, filters);
+  const filtered = Boolean(filters.plan || filters.billing || filters.usage);
+  const scan = response.ok ? response.data.scan : undefined;
   const organizations = response.ok ? response.data.organizations : [];
   const plans = response.ok ? response.data.plans : [];
   const pagination = response.ok ? response.data.pagination : null;
@@ -169,6 +311,9 @@ export default async function OrganizationsDirectory({ search = "", page = 1 }: 
   const withPage = (targetPage: number) => {
     const query = new URLSearchParams();
     if (search.trim()) query.set("search", search.trim());
+    if (filters.plan) query.set("plan", filters.plan);
+    if (filters.billing) query.set("billing", filters.billing);
+    if (filters.usage) query.set("usage", filters.usage);
     query.set("page", String(targetPage));
     return `/organizations?${query.toString()}`;
   };
@@ -204,6 +349,13 @@ export default async function OrganizationsDirectory({ search = "", page = 1 }: 
         />
       </div>
 
+      <FilterBar search={search} filters={filters} plans={plans} />
+      {scan?.truncated ? (
+        <p className="border-b border-amber-100 bg-amber-50 px-5 py-2 text-xs font-semibold text-amber-800 sm:px-6">
+          Usage was checked for the first {countLabel(scan.checked, "organization")} in name order (A to Z). Narrow the list with a search, plan or billing filter to check the rest.
+        </p>
+      ) : null}
+
       {!response.ok ? (
         <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center lg:min-h-0 lg:flex-1">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
@@ -229,7 +381,9 @@ export default async function OrganizationsDirectory({ search = "", page = 1 }: 
             </Link>
           ) : (
             <p className="mt-1 text-sm text-slate-400">
-              {search.trim() ? "Try a different organization name." : "Organizations appear here once customers sign up."}
+              {filtered
+                ? "No organization matches these filters."
+                : search.trim() ? "Try a different organization name." : "Organizations appear here once customers sign up."}
             </p>
           )}
         </div>
@@ -245,16 +399,18 @@ export default async function OrganizationsDirectory({ search = "", page = 1 }: 
               <table className="w-full min-w-[980px] table-fixed border-collapse text-left">
                 <thead className="sticky top-0 z-10">
                   <tr className="border-b border-slate-100 bg-[#f8fafc]">
-                    <th className={`w-[25%] ${headerCell}`}>Organization</th>
-                    <th className={`w-[12%] ${headerCell}`}>Plan</th>
-                    <th className={`w-[21%] ${headerCell}`}>Proposals created</th>
-                    <th className={`w-[17%] ${headerCell}`}>Features</th>
-                    <th className={`w-[11%] ${headerCell}`}>Created</th>
-                    <th className={`w-[14%] text-center ${headerCell}`}>Actions</th>
+                    <th scope="col" className={`w-[23%] ${headerCell}`}>Organization</th>
+                    <th scope="col" className={`w-[11%] ${headerCell}`}>Plan</th>
+                    <th scope="col" className={`w-[15%] ${headerCell}`}>Billing</th>
+                    <th scope="col" className={`w-[21%] ${headerCell}`}>Usage</th>
+                    <th scope="col" className={`w-[16%] ${headerCell}`}>Features</th>
+                    <th scope="col" className={`w-[14%] text-center ${headerCell}`}>Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {organizations.map((organization) => (
+                  {organizations.map((organization) => {
+                    const billing = billingRowOf(organization.billing);
+                    return (
                     <tr key={organization.id} className="transition-colors hover:bg-[#f8fcfc]">
                       <td className="px-4 py-3.5 align-middle">
                         <OrganizationName organization={organization} />
@@ -263,36 +419,41 @@ export default async function OrganizationsDirectory({ search = "", page = 1 }: 
                         <PlanBadge plan={organization.plan} />
                       </td>
                       <td className="px-4 py-3.5 align-middle">
-                        <Usage organization={organization} />
+                        <Billing billing={billing} readable={"billing" in organization} />
+                      </td>
+                      <td className="px-4 py-3.5 align-middle">
+                        <LimitsUsage organization={organization} billing={billing} />
                       </td>
                       <td className="px-4 py-3.5 align-middle">
                         <Features features={organization.features} />
-                      </td>
-                      <td className="px-4 py-3.5 align-middle text-[13px] font-medium text-slate-500">
-                        {formatDate(organization.createdAt)}
                       </td>
                       <td className="px-4 py-3.5 text-center align-middle">
                         <ChangePlanButton organization={organization} plans={plans} />
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
 
           <div className="divide-y divide-slate-100 lg:hidden">
-            {organizations.map((organization) => (
-              <article key={organization.id} className="space-y-3 px-5 py-5">
-                <div className="flex items-start justify-between gap-3">
-                  <OrganizationName organization={organization} />
-                  <PlanBadge plan={organization.plan} />
-                </div>
-                <Usage organization={organization} />
-                <Features features={organization.features} />
-                <ChangePlanButton organization={organization} plans={plans} />
-              </article>
-            ))}
+            {organizations.map((organization) => {
+              const billing = billingRowOf(organization.billing);
+              return (
+                <article key={organization.id} className="space-y-3 px-5 py-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <OrganizationName organization={organization} />
+                    <PlanBadge plan={organization.plan} />
+                  </div>
+                  {"billing" in organization ? <Billing billing={billing} readable /> : null}
+                  <LimitsUsage organization={organization} billing={billing} />
+                  <Features features={organization.features} />
+                  <ChangePlanButton organization={organization} plans={plans} />
+                </article>
+              );
+            })}
           </div>
         </>
       )}

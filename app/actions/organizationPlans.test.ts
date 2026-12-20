@@ -6,9 +6,11 @@ jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/server/backendClient", () => ({
   authenticatedBackendFetch: jest.fn(),
 }));
+jest.mock("@/lib/server/staffAdmin", () => ({ checkStaffAdmin: jest.fn(async () => "staff") }));
 
 import { revalidatePath } from "next/cache";
 import { authenticatedBackendFetch } from "@/lib/server/backendClient";
+import { checkStaffAdmin } from "@/lib/server/staffAdmin";
 import {
   changeOrganizationPlanAction,
   getOrganizationAccountAction,
@@ -275,5 +277,17 @@ describe("organization detail page wiring", () => {
     expect(source).not.toMatch(/Action\b|organizationContent"/);
     // The platform-wide sign-in list says nothing about one organization, so it is not shown.
     expect(source).not.toMatch(/sign-in methods|signInMethod|Microsoft|Google/i);
+  });
+
+  it("refuses a session that isn't staff before asking the backend, and sends only checked filters (phase 5b)", async () => {
+    mockedFetch.mockReset();
+    jest.mocked(checkStaffAdmin).mockResolvedValueOnce("not_staff");
+    const refused = await listOrganizationPlansAction("", 1);
+    expect(refused).toMatchObject({ ok: false, code: "not_staff" });
+    expect(mockedFetch).not.toHaveBeenCalled();
+
+    mockedFetch.mockResolvedValueOnce(jsonResponse(200, { data: { organizations: [], plans: [], pagination: {}, filters: {} } }));
+    await listOrganizationPlansAction("acme", 2, { plan: "starter", billing: "past_due", usage: { $ne: 1 } });
+    expect(String(mockedFetch.mock.calls[0][0])).toMatch(/\?page=2&search=acme&plan=starter&billing=past_due$/);
   });
 });
