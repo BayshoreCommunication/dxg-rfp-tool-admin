@@ -67,6 +67,6 @@ describe("the removed Clients and Legacy customers screens", () => {
 
   it("are not in the navigation, which keeps one entry per remaining screen", () => {
     const navigation = readFileSync("config/navigation.tsx", "utf8");
-    expect([...navigation.matchAll(/href: "([^"]+)"/g)].map((match) => match[1])).toEqual(["/dashboard", "/organizations", "/plans", "/users", "/support", "/settings"]);
+    expect([...navigation.matchAll(/href: "([^"]+)"/g)].map((match) => match[1])).toEqual(["/dashboard", "/organizations", "/plans", "/billing", "/users", "/support", "/settings"]);
   });
 });
