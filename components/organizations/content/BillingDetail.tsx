@@ -152,7 +152,7 @@ export default function BillingDetail({ detail, now }: { detail: OrganizationBil
                   {centsLabel(margin.revenueCents, "usd")} list price less {costLabel(detail.margin.aiCostMicros)} of AI so far ({countLabel(detail.margin.credits, "credit")}).
                   Discounts and proration are not counted.
                 </p>
-                {margin.marginCents < 0 ? <p className="mt-1 text-sm font-semibold text-rose-700">This organization's AI costs more than it pays.</p> : null}
+                {margin.marginCents < 0 ? <p className="mt-1 text-sm font-semibold text-rose-700">This organization&apos;s AI costs more than it pays.</p> : null}
               </>
             ) : (
               <p className="mt-2 text-sm text-slate-600">
