@@ -34,7 +34,10 @@ npm run ci           # lint -> type-check -> test -> build (what .github/workflo
   support-grant model is superseded). The organization content browser lives under
   `/organizations/[organizationId]/`: `proposals`, `proposals/[proposalId]`,
   `proposals/[proposalId]/vendor-responses`, `members`, `teams`, `templates`,
-  `templates/[templateId]` and `vendors`. Code: `app/actions/organizationContent.ts` (the eight
+  `templates/[templateId]`, `vendors` and `billing` (the Usage and billing tab, subscriptions phase
+  5c: plan, billing state, limits, six months of AI usage by month, feature and member, this month's
+  margin, and links to the Stripe customer and invoices on Stripe's own dashboard; its read has its
+  own rate limit, 120 per 15 minutes; parser in `lib/organizationBilling/detail.ts`). Code: `app/actions/organizationContent.ts` (the nine
   GET routes under `/api/v1/admin/organizations/:organizationId/...`), `lib/organizationContent/`
   (parsers, paths, failure states, one `load…Page` per page) and `components/organizations/content/`.
   - **Read-only.** No edit, delete, share, export or download control on customer content
@@ -53,7 +56,7 @@ npm run ci           # lint -> type-check -> test -> build (what .github/workflo
     addresses redirect into the browser (`supportAccessRedirect`); `/proposals` goes to `/organizations`.
 - The organization detail page (`/organizations/[organizationId]`, `getOrganizationAccountAction`,
   `lib/organizationAccount.ts`) shows account-level information (counts, settings and the Owner as
-  account contact) and links to the five content sections; it reads none of them itself. Each view
+  account contact) and links to the six content sections; it reads none of them itself. Each view
   is audited in the staff organization: no caching, and `prefetch={false}` on links into it. A plan
   change from the detail page writes up to two further read events (the action's revalidation and
   `ChangePlanButton`'s `router.refresh()` can each re-render the page). The page's backend reads

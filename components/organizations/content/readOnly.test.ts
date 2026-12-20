@@ -23,6 +23,7 @@ const withoutComments = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}
 describe("the organization content pages are view-only", () => {
   it("covers every content component and page", () => {
     expect(sourceFiles(COMPONENTS).map((file) => file.replace(`${COMPONENTS}/`, "")).sort()).toEqual([
+      "BillingDetail.tsx",
       "ContentChrome.tsx",
       "MembersList.tsx",
       "ProposalDetail.tsx",
@@ -33,7 +34,7 @@ describe("the organization content pages are view-only", () => {
       "VendorResponses.tsx",
       "VendorsList.tsx",
     ]);
-    expect(contentFiles.filter((file) => file.startsWith(PAGES))).toHaveLength(16);
+    expect(contentFiles.filter((file) => file.startsWith(PAGES))).toHaveLength(18);
     expect(contentFiles).not.toContain(`${PAGES}/page.tsx`);
   });
 
@@ -137,7 +138,16 @@ describe("the organization content pages are view-only", () => {
   });
 
   it("links out of the app only for an address the planner typed, never for a file", () => {
-    const anchors = contentFiles.flatMap((file) => (read(file).match(/<a\b[^>]*>/g) ?? []).map((anchor) => ({ file, anchor })));
+    const all = contentFiles.flatMap((file) => (read(file).match(/<a\b[^>]*>/g) ?? []).map((anchor) => ({ file, anchor })));
+    // The Usage and billing tab (phase 5c) links to Stripe's own dashboard: the customer and each
+    // invoice, never a hosted invoice or a PDF. The parser keeps only dashboard.stripe.com addresses
+    // (lib/organizationBilling/detail.test.ts).
+    const stripe = all.filter(({ file }) => file === `${COMPONENTS}/BillingDetail.tsx`).map(({ anchor }) => anchor);
+    expect(stripe).toEqual([
+      expect.stringMatching(/^<a href=\{detail\.stripe\.dashboardUrl\} target="_blank" rel="noreferrer noopener"/),
+      expect.stringMatching(/^<a href=\{invoice\.dashboardUrl\} target="_blank" rel="noreferrer noopener"/),
+    ]);
+    const anchors = all.filter(({ file }) => file !== `${COMPONENTS}/BillingDetail.tsx`);
     expect(anchors.map(({ file }) => file)).toEqual([`${COMPONENTS}/ProposalDetail.tsx`, `${COMPONENTS}/ProposalDetail.tsx`]);
     const [typed, section] = anchors.map(({ anchor }) => anchor);
     expect(typed).toMatch(/^<a href=\{field\.value\} target="_blank" rel="noreferrer noopener"/);
@@ -216,15 +226,23 @@ describe("the organization content pages are view-only", () => {
 
   it("keeps wide content inside a phone screen: lists stack, and the one table is desktop-only", () => {
     const tables = contentFiles.filter((file) => /<table\b/.test(read(file)));
-    expect(tables).toEqual([`${COMPONENTS}/ProposalList.tsx`]);
+    expect(tables).toEqual([`${COMPONENTS}/BillingDetail.tsx`, `${COMPONENTS}/ProposalList.tsx`]);
+    // The Usage and billing tab's figures are tables on every screen: each scrolls sideways inside
+    // its own box, so the page itself never does.
+    const billing = read(`${COMPONENTS}/BillingDetail.tsx`);
+    const billingTables = billing.match(/<table\b/g) ?? [];
+    expect(billingTables).toHaveLength(2);
+    expect(billing.match(/<div className="(mt-2 )?overflow-x-auto" role="region" aria-label=\{?"?[\w ]+"?\}? tabIndex=\{0\}>\s*<table className="w-full min-w-\[\d+px\]">/g)).toHaveLength(2);
     const list = read(`${COMPONENTS}/ProposalList.tsx`);
     // The table is hidden below the lg breakpoint, where the stacked cards are shown instead.
     expect(list).toMatch(/<div className="hidden p-4 sm:p-5 lg:block">\s*<div\s+className="overflow-auto/);
     expect(list).toMatch(/<div className="divide-y divide-slate-100 lg:hidden">/);
     for (const file of sourceFiles(COMPONENTS)) {
       const source = read(file);
-      // No fixed minimum width outside that table (the 84px one is the Search button).
-      expect({ file, fixed: (source.match(/min-w-\[\d+px\]/g) ?? []).filter((width) => width !== "min-w-[880px]" && width !== "min-w-[84px]") }).toEqual({ file, fixed: [] });
+      // No fixed minimum width outside those tables (the 84px one is the Search button; the billing
+      // tab's two are inside their own scrolling box, checked above).
+      const allowed = file === `${COMPONENTS}/BillingDetail.tsx` ? ["min-w-[520px]", "min-w-[560px]"] : ["min-w-[880px]", "min-w-[84px]"];
+      expect({ file, fixed: (source.match(/min-w-\[\d+px\]/g) ?? []).filter((width) => !allowed.includes(width)) }).toEqual({ file, fixed: [] });
     }
   });
 });

@@ -63,7 +63,7 @@ describe("ids and addresses", () => {
   });
 
   it("gives each section its own address under the organization", () => {
-    expect(CONTENT_SECTIONS).toEqual(["proposals", "members", "teams", "templates", "vendors"]);
+    expect(CONTENT_SECTIONS).toEqual(["proposals", "members", "teams", "templates", "vendors", "billing"]);
     expect(organizationProposalsPath(ORG)).toBe(`/organizations/${ORG}/proposals`);
     expect(organizationProposalPath(ORG, PROPOSAL)).toBe(`/organizations/${ORG}/proposals/${PROPOSAL}`);
     expect(organizationVendorResponsesPath(ORG, PROPOSAL)).toBe(`/organizations/${ORG}/proposals/${PROPOSAL}/vendor-responses`);

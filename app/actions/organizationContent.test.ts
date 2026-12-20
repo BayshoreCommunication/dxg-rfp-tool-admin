@@ -12,6 +12,7 @@ import { authenticatedBackendFetch } from "@/lib/server/backendClient";
 import * as actions from "./organizationContent";
 
 const {
+  getOrganizationBillingAction,
   getOrganizationProposalAction,
   getOrganizationTemplateAction,
   listOrganizationMembersAction,
@@ -30,6 +31,20 @@ const PROPOSAL = "6b0000000000000000000002";
 const TEMPLATE = "6d0000000000000000000004";
 const PAGINATION = { page: 1, perPage: 20, total: 0, totalPages: 1 };
 
+const METER = { used: 0, limit: 10, enforced: true };
+const TOTALS = { runs: 0, credits: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 };
+const BILLING_BODY = {
+  plan: { key: "pro", name: "Pro", version: 1, allowancePeriod: "monthly" },
+  exempt: false,
+  billing: { status: "none", subscriptionStatus: null, renewsAt: null, cancelsAtPeriodEnd: false, graceEndsAt: null, period: "2026-12", usage: { proposals: METER, aiCredits: null, seats: METER, teams: METER } },
+  interval: null,
+  revenue: null,
+  margin: { month: "2026-12", aiCostMicros: 0, credits: 0 },
+  usage: { from: "2026-07-01T00:00:00.000Z", to: "2026-12-15T00:00:00.000Z", byMonth: [], byFeature: [], byMember: [], total: TOTALS, unpricedModels: [], unratedRuns: 0 },
+  stripe: null,
+  invoices: null,
+};
+
 const jsonResponse = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as unknown as Response;
 const data = (body: Record<string, unknown>) => jsonResponse(200, { success: true, data: { organizationId: ORG, ...body } });
@@ -45,6 +60,7 @@ const ALL: Array<{ name: string; run: (organizationId?: string) => Promise<{ ok:
   { name: "templates", run: (id = ORG) => listOrganizationTemplatesAction(id), path: new RegExp(`/api/v1/admin/organizations/${ORG}/templates$`), body: { templates: [], pagination: PAGINATION } },
   { name: "template", run: (id = ORG) => getOrganizationTemplateAction(id, TEMPLATE), path: new RegExp(`/api/v1/admin/organizations/${ORG}/templates/${TEMPLATE}$`), body: { template: { id: TEMPLATE, content: {} } } },
   { name: "vendors", run: (id = ORG) => listOrganizationVendorsAction(id), path: new RegExp(`/api/v1/admin/organizations/${ORG}/vendors$`), body: { vendors: [], pagination: PAGINATION } },
+  { name: "billing", run: (id = ORG) => getOrganizationBillingAction(id), path: new RegExp(`/api/v1/admin/organizations/${ORG}/billing$`), body: BILLING_BODY },
 ];
 
 beforeEach(() => {
@@ -56,6 +72,7 @@ beforeEach(() => {
 describe("organization content actions", () => {
   it("covers every action the file exports", () => {
     expect(Object.keys(actions).sort()).toEqual([
+      "getOrganizationBillingAction",
       "getOrganizationProposalAction",
       "getOrganizationTemplateAction",
       "listOrganizationMembersAction",
@@ -65,7 +82,7 @@ describe("organization content actions", () => {
       "listOrganizationVendorResponsesAction",
       "listOrganizationVendorsAction",
     ]);
-    expect(ALL).toHaveLength(8);
+    expect(ALL).toHaveLength(9);
   });
 
   it.each(ALL)("$name: one GET to its own staff route, uncached, through the signed-in session", async ({ run, path, body }) => {
@@ -193,6 +210,8 @@ describe("organization content actions", () => {
     expect(await listOrganizationVendorResponsesAction(ORG, PROPOSAL)).toEqual({ ok: false, failure: "unavailable" });
     mockedFetch.mockResolvedValue(data({ template: { id: "6d0000000000000000000009", content: {} } }));
     expect(await getOrganizationTemplateAction(ORG, TEMPLATE)).toEqual({ ok: false, failure: "unavailable" });
+    mockedFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { ...BILLING_BODY, organizationId: "6a0000000000000000000099" } }));
+    expect(await getOrganizationBillingAction(ORG)).toEqual({ ok: false, failure: "unavailable" });
   });
 });
 
@@ -255,6 +274,7 @@ describe("how the admin app reads customer content", () => {
       "templates/page.tsx": ["listOrganizationTemplatesAction", "loadTemplatesPage"],
       "templates/[templateId]/page.tsx": ["getOrganizationTemplateAction", "loadTemplatePage"],
       "vendors/page.tsx": ["listOrganizationVendorsAction", "loadVendorsPage"],
+      "billing/page.tsx": ["getOrganizationBillingAction", "loadBillingPage"],
     };
     expect(contentPages.map((file) => file.replace(`${CONTENT_ROOT}/`, "")).sort()).toEqual(Object.keys(expected).sort());
     for (const [page, [action, loader]] of Object.entries(expected)) {

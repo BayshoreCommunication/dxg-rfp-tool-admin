@@ -27,6 +27,7 @@ import {
   type VendorResponses,
   type VendorsPage,
 } from "@/lib/organizationContent/content";
+import { parseOrganizationBilling, type OrganizationBilling } from "@/lib/organizationBilling/detail";
 import { authenticatedBackendFetch } from "@/lib/server/backendClient";
 import { checkStaffAdmin } from "@/lib/server/staffAdmin";
 
@@ -36,8 +37,9 @@ import { checkStaffAdmin } from "@/lib/server/staffAdmin";
 
    The backend records each successful read, and each 404, in the staff organization's audit
    trail. So nothing here is cached, nothing is fetched ahead of the screen that shows it, and
-   each action makes exactly one request. All eight routes share one rate limit (300 reads per
-   15 minutes per staff account): nothing polls them.
+   each action makes exactly one request. The eight content routes share one rate limit (300 reads per
+   15 minutes per staff account); the Usage and billing read has its own (120 per 15 minutes).
+   Nothing polls them.
 
    Order of every action: the signed-in session must be a staff admin, the ids must be ids
    (24 lower-case hex), and only then is the backend asked. The organization is always the one
@@ -158,4 +160,10 @@ export async function listOrganizationVendorsAction(
     { page: pageParam(asked.page), search: searchOf(asked.search), status: filterParam(asked.status, STATUS_FILTERS) },
     (data) => parseVendorsPage(data, organizationId),
   );
+}
+
+/* Subscriptions phase 5c: the Usage and billing tab. One read, recorded in the staff organization
+   like the others (its own rate limit, 120 per 15 minutes); no query. */
+export async function getOrganizationBillingAction(organizationId: string): Promise<ContentResult<OrganizationBilling>> {
+  return read({ organizationId }, () => "/billing", {}, (data) => parseOrganizationBilling(data, organizationId));
 }

@@ -103,8 +103,9 @@ const NON_GET = /["'`](POST|PUT|PATCH|DELETE)["'`]/;
    in one of them is a new public endpoint: it has to be added here, in view of this file. */
 const ORGANIZATION_ACTION_EXPORTS: Record<string, string[]> = {
   "app/actions/organizationManagement.ts": ALLOWED_ACTIONS,
-  // The content browser: eight reads.
+  // The content browser: eight content reads and the Usage and billing read.
   "app/actions/organizationContent.ts": [
+    "getOrganizationBillingAction",
     "getOrganizationProposalAction",
     "getOrganizationTemplateAction",
     "listOrganizationMembersAction",

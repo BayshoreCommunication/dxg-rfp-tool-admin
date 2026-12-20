@@ -1,3 +1,4 @@
+import type { OrganizationBilling } from "@/lib/organizationBilling/detail";
 // The organization content browser (owner decision, 2026-11-17): RFPilot staff can VIEW
 // everything in every organization with no grant: proposals, vendor responses, members, teams,
 // templates and the vendor list. Read-only. The backend routes are the eight GETs under
@@ -16,7 +17,8 @@ import { ORGANIZATIONS_PATH } from "@/lib/organizationAccount";
 export const isContentId = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{24}$/.test(value);
 
-export const CONTENT_SECTIONS = ["proposals", "members", "teams", "templates", "vendors"] as const;
+// "billing" (subscriptions phase 5c) is the Usage and billing tab: account figures, no customer content.
+export const CONTENT_SECTIONS = ["proposals", "members", "teams", "templates", "vendors", "billing"] as const;
 export type ContentSection = (typeof CONTENT_SECTIONS)[number];
 
 export const CONTENT_SECTION_LABELS: Record<ContentSection, string> = {
@@ -25,6 +27,7 @@ export const CONTENT_SECTION_LABELS: Record<ContentSection, string> = {
   teams: "Teams",
   templates: "Templates",
   vendors: "Vendors",
+  billing: "Usage and billing",
 };
 
 const organizationBase = (organizationId: string) => `${ORGANIZATIONS_PATH}/${encodeURIComponent(organizationId)}`;
@@ -42,6 +45,7 @@ export const organizationTemplatesPath = (organizationId: string) => organizatio
 export const organizationTemplatePath = (organizationId: string, templateId: string) =>
   `${organizationTemplatesPath(organizationId)}/${encodeURIComponent(templateId)}`;
 export const organizationVendorsPath = (organizationId: string) => organizationSectionPath(organizationId, "vendors");
+export const organizationBillingPath = (organizationId: string) => organizationSectionPath(organizationId, "billing");
 
 /* Where "Sign in" leads when a read answers that the session has ended. Not /sign-in itself: the
    page was rendered, so the admin session can still look signed in (a page render cannot rewrite
@@ -495,6 +499,7 @@ const KIND_WORDS: Record<ContentKind, { these: string; record: string | null }> 
   templates: { these: "this organization's templates", record: null },
   template: { these: "this template", record: "Template" },
   vendors: { these: "this organization's vendors", record: null },
+  billing: { these: "this organization's usage and billing", record: null },
 };
 
 export const contentFailureCopy = (failure: ContentFailure, kind: ContentKind): { title: string; message: string } => {
@@ -548,6 +553,7 @@ export type ContentReads = {
   templates(organizationId: string, query: TemplatesQuery): Promise<ContentResult<TemplatesPage>>;
   template(organizationId: string, templateId: string): Promise<ContentResult<{ template: TemplateDetail }>>;
   vendors(organizationId: string, query: VendorsQuery): Promise<ContentResult<VendorsPage>>;
+  billing(organizationId: string): Promise<ContentResult<OrganizationBilling>>;
 };
 
 const refuse = (failure: ContentFailure): { ok: false; failure: ContentFailure } => ({ ok: false, failure });
@@ -583,6 +589,14 @@ export const loadMembersPage = async (reads: Pick<ContentReads, "members">, orga
 export const loadTeamsPage = async (reads: Pick<ContentReads, "teams">, organizationId: string): Promise<ContentResult<TeamsList>> => {
   if (!isContentId(organizationId)) return refuse("invalid_id");
   return reads.teams(organizationId);
+};
+
+export const loadBillingPage = async (
+  reads: Pick<ContentReads, "billing">,
+  organizationId: string,
+): Promise<ContentResult<OrganizationBilling>> => {
+  if (!isContentId(organizationId)) return refuse("invalid_id");
+  return reads.billing(organizationId);
 };
 
 export const loadTemplatesPage = async (reads: Pick<ContentReads, "templates">, organizationId: string, query: RawQuery) => {
