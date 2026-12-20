@@ -1,9 +1,9 @@
-import { Building2, House, Layers, LifeBuoy, Settings, Users } from "lucide-react";
+import { Building2, ChartNoAxesCombined, House, Layers, LifeBuoy, Settings, Users } from "lucide-react";
 
 export interface NavItem {
   id: string;
   title: string;
-  /** Label for the phone tab bar when the title is too long for a fifth of the screen. */
+  /** Label for the phone tab bar when the title is too long for its share of the screen. */
   shortTitle?: string;
   href: string;
   icon: React.ReactNode;
@@ -30,6 +30,13 @@ export const navigationConfig: NavItem[] = [
     title: "Plans",
     href: "/plans",
     icon: <Layers size={22} />,
+  },
+
+  {
+    id: "billing",
+    title: "Billing",
+    href: "/billing",
+    icon: <ChartNoAxesCombined size={22} />,
   },
 
   {

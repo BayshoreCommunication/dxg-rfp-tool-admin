@@ -19,7 +19,7 @@ const memoryStorage = () => {
 describe("admin sidebar helpers", () => {
   it("pins Support and Settings to the footer and keeps the rest in the main list", () => {
     const { main, footer } = splitNavigation(navigationConfig);
-    expect(main.map((item) => item.id)).toEqual(["dashboard", "organizations", "plans", "users"]);
+    expect(main.map((item) => item.id)).toEqual(["dashboard", "organizations", "plans", "billing", "users"]);
     expect(footer.map((item) => item.id)).toEqual(["support", "settings"]);
   });
 

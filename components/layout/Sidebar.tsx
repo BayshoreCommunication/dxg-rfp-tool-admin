@@ -270,7 +270,7 @@ const Sidebar = ({
                   </span>
                 ) : null}
               </span>
-              <span>{item.shortTitle ?? item.title}</span>
+              <span className="max-w-full truncate">{item.shortTitle ?? item.title}</span>
             </Link>
           );
         })}
