@@ -11,8 +11,9 @@ import {
   type OrganizationAccountFailure,
   type OrganizationAccountResult,
 } from "@/lib/organizationAccount";
-import type { OrganizationPlanDetail, OrganizationPlansPage } from "@/lib/organizationPlans";
+import { listFiltersOf, type OrganizationPlanDetail, type OrganizationPlansPage } from "@/lib/organizationPlans";
 import { authenticatedBackendFetch } from "@/lib/server/backendClient";
+import { checkStaffAdmin } from "@/lib/server/staffAdmin";
 
 // Plan management for RFPilot staff (ORG-603). The backend checks the staff role and the
 // admin account on every call; these actions only carry the signed-in admin's session.
@@ -54,18 +55,37 @@ const request = async <T>(url: string, init: RequestInit, fallback: string): Pro
   }
 };
 
+/* An exported action is a public endpoint: refuse a session that could never be allowed before
+   asking the backend (which checks the staff account again). */
+const staffRefusal = async (): Promise<ActionResult<never> | null> => {
+  const staff = await checkStaffAdmin();
+  if (staff === "staff") return null;
+  return { ok: false, error: staff === "signed_out" ? FALLBACK_ERRORS[401] : FALLBACK_ERRORS[403], code: staff };
+};
+
 export async function listOrganizationPlansAction(
   search: string = "",
   page: number = 1,
+  filters: unknown = {},
 ): Promise<ActionResult<OrganizationPlansPage>> {
+  const refused = await staffRefusal();
+  if (refused) return refused;
+  search = typeof search === "string" ? search.slice(0, 100) : "";
   const query = new URLSearchParams({ page: String(Math.max(1, Math.floor(page) || 1)) });
   if (search.trim()) query.set("search", search.trim());
+  // Rebuilt from checked values: an exported action is a public endpoint.
+  const { plan, billing, usage } = listFiltersOf(typeof filters === "object" && filters !== null ? filters : {});
+  if (plan) query.set("plan", plan);
+  if (billing) query.set("billing", billing);
+  if (usage) query.set("usage", usage);
   return request<OrganizationPlansPage>(`${BASE}?${query.toString()}`, { method: "GET" }, "Organizations couldn't be loaded.");
 }
 
 export async function getOrganizationPlanAction(
   organizationId: string,
 ): Promise<ActionResult<OrganizationPlanDetail>> {
+  const refused = await staffRefusal();
+  if (refused) return refused;
   return request<OrganizationPlanDetail>(
     `${BASE}/${encodeURIComponent(organizationId)}`,
     { method: "GET" },
@@ -78,7 +98,9 @@ export async function changeOrganizationPlanAction(
   plan: string,
   note: string = "",
 ): Promise<ActionResult<OrganizationPlanDetail>> {
-  const trimmed = note.trim();
+  const refused = await staffRefusal();
+  if (refused) return refused;
+  const trimmed = typeof note === "string" ? note.trim() : "";
   const result = await request<OrganizationPlanDetail>(
     `${BASE}/${encodeURIComponent(organizationId)}`,
     { method: "PUT", body: JSON.stringify({ plan, ...(trimmed ? { note: trimmed } : {}) }) },

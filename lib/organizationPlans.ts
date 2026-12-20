@@ -31,6 +31,85 @@ export type OrganizationPlanItem = {
   plan: string;
   proposals: PlanUsage;
   features: PlanFeatures;
+  /** Subscriptions phase 5b: present when the server reads billing; null when this row couldn't be read. */
+  billing?: unknown;
+};
+
+/* Subscriptions phase 5b: billing status and use against limits on the list, and its filters. */
+export type Meter = { used: number; limit: number | null };
+export type BillingRow = {
+  status: "none" | "active" | "past_due" | "canceled";
+  renewsAt: string | null;
+  cancelsAtPeriodEnd: boolean;
+  graceEndsAt: string | null;
+  period: string | null;
+  usage: { proposals: Meter; aiCredits: Meter | null; seats: Meter };
+};
+export type ListFilters = { plan: string | null; billing: BillingFilter | null; usage: UsageFilter | null };
+export const BILLING_FILTERS = [
+  { value: "active", label: "Subscribed" },
+  { value: "past_due", label: "Payment failed" },
+  { value: "canceling", label: "Canceling" },
+  { value: "none", label: "No active subscription" },
+] as const;
+export const USAGE_FILTERS = [
+  { value: "near", label: "Near a limit (80%+)" },
+  { value: "over", label: "At or over a limit" },
+] as const;
+export type BillingFilter = (typeof BILLING_FILTERS)[number]["value"];
+export type UsageFilter = (typeof USAGE_FILTERS)[number]["value"];
+
+/** The filters from the page address; anything else is dropped. A plan key is checked by shape only. */
+export const listFiltersOf = (params: { plan?: unknown; billing?: unknown; usage?: unknown }): ListFilters => ({
+  plan: typeof params.plan === "string" && /^[a-z][a-z0-9_]{1,39}$/.test(params.plan) ? params.plan : null,
+  billing: BILLING_FILTERS.find((option) => option.value === params.billing)?.value ?? null,
+  usage: USAGE_FILTERS.find((option) => option.value === params.usage)?.value ?? null,
+});
+
+const objectOf = (value: unknown): Record<string, unknown> | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+const whole = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+const meterOf = (value: unknown): Meter | null => {
+  const meter = objectOf(value);
+  const used = whole(meter?.used);
+  if (!meter || used === null) return null;
+  if (meter.limit === null) return { used, limit: null };
+  const limit = whole(meter.limit);
+  return limit === null ? null : { used, limit };
+};
+const dateOf = (value: unknown): string | null =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
+const STATUSES = ["none", "active", "past_due", "canceled"] as const;
+
+/** A list row's billing, read defensively; null when it's missing or isn't one. */
+export const billingRowOf = (value: unknown): BillingRow | null => {
+  const row = objectOf(value);
+  const usage = objectOf(row?.usage);
+  const status = STATUSES.find((entry) => entry === row?.status);
+  const proposals = meterOf(usage?.proposals);
+  const seats = meterOf(usage?.seats);
+  if (!row || !usage || !status || !proposals || !seats) return null;
+  return {
+    status,
+    renewsAt: dateOf(row.renewsAt),
+    cancelsAtPeriodEnd: row.cancelsAtPeriodEnd === true,
+    graceEndsAt: dateOf(row.graceEndsAt),
+    period: typeof row.period === "string" && /^\d{4}-\d{2}$/.test(row.period) ? row.period : null,
+    usage: { proposals, aiCredits: usage.aiCredits === null ? null : meterOf(usage.aiCredits), seats },
+  };
+};
+
+/** Share of a limit used, 0 to 100 (capped); null for no limit or a limit of 0 (not on the plan). */
+export const meterPercent = (meter: Meter): number | null =>
+  meter.limit === null || meter.limit <= 0 ? null : Math.min(100, Math.round((meter.used / meter.limit) * 100));
+
+/** "Subscribed", "Payment failed", "Canceling", "Canceled" or "No subscription". */
+export const billingStatusLabel = (row: BillingRow): string => {
+  if (row.status === "past_due") return "Payment failed";
+  if (row.status === "active") return row.cancelsAtPeriodEnd ? "Canceling" : "Subscribed";
+  if (row.status === "canceled") return "Canceled";
+  return "No subscription";
 };
 
 export type PlanChange = {
@@ -52,7 +131,9 @@ export type OrganizationPlansPage = {
     hasNextPage: boolean;
     hasPrevPage: boolean;
   };
-  filters: { search: string };
+  filters: { search: string; plan?: string | null; billing?: string | null; usage?: string | null };
+  /** Phase 5b: with the near/over filter, how many organizations were checked and whether there were more. */
+  scan?: { checked: number; truncated: boolean };
 };
 
 export type OrganizationPlanDetail = {
