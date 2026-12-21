@@ -105,6 +105,13 @@ npm run ci           # lint -> type-check -> test -> build (what .github/workflo
     shown is `memberCount`, with "Showing the first N" when the list is shorter and the count is
     above 200, and "The server listed N of M members" when it is not (rows the backend or the
     parser left out). The staff routes return a deactivated member's status as `suspended`.
+- **Billing** (`/billing`, subscriptions phase 5a: platform figures, `app/actions/billingOverview.ts`,
+  `lib/billing/overview.ts`) links to **Billing alerts** (`/billing/alerts`, phase 5e:
+  `app/actions/billingAlerts.ts`, `lib/billing/alerts.ts`, `components/billing/BillingAlertsScreen.tsx`).
+  The alerts read is worked out on the backend per request, recorded in the staff organization and
+  limited to 30 per 15 minutes: one read per page view, no caching, `prefetch={false}` on the link
+  into it, and each organization links to its Usage and billing tab with `prefetch={false}`.
+  Read-only: nothing on the page dismisses, sends or changes an alert.
 - Shared pieces: `components/shared/pageList.ts` (`buildPageList`, the pager's page numbers),
   `components/shared/ClientSearchForm.tsx` (the search box that navigates on its own; never used
   in the content browser) and `lib/confirmedSubmit.ts` (the gate under
