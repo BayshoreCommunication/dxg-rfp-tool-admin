@@ -41,8 +41,9 @@ const exportedNames = (source: string): string[] => {
   return [...declared, ...listed, ...(/^export\s+\*/m.test(code) ? ["*"] : [])];
 };
 
-/* What is left: three reads and the block and the reactivation of the organization. */
-const ALLOWED_ACTIONS = ["blockOrganizationAction", "getManagedMemberAction", "getManagedOrganizationAction", "getManagedTeamAction", "reactivateOrganizationAction"];
+/* What is left: four reads (one of them a member's usage over time, phase 5d) and the block and the
+   reactivation of the organization. */
+const ALLOWED_ACTIONS = ["blockOrganizationAction", "getManagedMemberAction", "getManagedMemberUsageAction", "getManagedOrganizationAction", "getManagedTeamAction", "reactivateOrganizationAction"];
 
 /* The server actions this change removed: every member and team write, and the three reads that
    served only those writes (the pickers and the list of teams to choose from). */
@@ -249,6 +250,7 @@ describe("staff view members and teams, and change neither (owner decision, 2026
     expect(actions.match(/\bask\(/g)).toHaveLength(asks.length);
     expect(asks).toEqual([
       { mode: "read", path: "/${organizationId}/members/${userId}", method: "GET" },
+      { mode: "read", path: "/${organizationId}/members/${userId}/usage", method: "GET" },
       { mode: "write", path: '/${organizationId}/${write === "block" ? "block" : "reactivate"}', method: "POST" },
       { mode: "read", path: "/${organizationId}/teams/${teamId}", method: "GET" },
     ]);
@@ -286,10 +288,10 @@ describe("staff view members and teams, and change neither (owner decision, 2026
     // What is there instead, exactly: the two view pages and the block and the reactivate page.
     expect(existsSync(join(process.cwd(), ROOT))).toBe(true);
     expect(filesUnder(PAGES).sort()).toEqual(
-      [`${ROOT}/block/page.tsx`, `${ROOT}/loading.tsx`, `${ROOT}/members/[userId]/page.tsx`, `${ROOT}/reactivate/page.tsx`, `${ROOT}/teams/[teamId]/page.tsx`].sort(),
+      [`${ROOT}/block/page.tsx`, `${ROOT}/loading.tsx`, `${ROOT}/members/[userId]/page.tsx`, `${ROOT}/members/[userId]/usage/page.tsx`, `${ROOT}/reactivate/page.tsx`, `${ROOT}/teams/[teamId]/page.tsx`].sort(),
     );
     expect(directoriesUnder(PAGES).sort()).toEqual(
-      [ROOT, `${ROOT}/block`, `${ROOT}/members`, `${ROOT}/members/[userId]`, `${ROOT}/reactivate`, `${ROOT}/teams`, `${ROOT}/teams/[teamId]`].sort(),
+      [ROOT, `${ROOT}/block`, `${ROOT}/members`, `${ROOT}/members/[userId]`, `${ROOT}/members/[userId]/usage`, `${ROOT}/reactivate`, `${ROOT}/teams`, `${ROOT}/teams/[teamId]`].sort(),
     );
     // No route anywhere in the app carries the segment of a removed write page.
     const routes = directoriesUnder("app");

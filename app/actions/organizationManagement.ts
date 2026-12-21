@@ -1,5 +1,6 @@
 "use server";
 
+import { parseMemberUsage, type MemberUsage } from "@/lib/organizationManagement/memberUsage";
 import { getOrganizationAccountAction } from "@/app/actions/organizationPlans";
 import { BACKEND_URL } from "@/lib/config";
 import {
@@ -83,6 +84,15 @@ export async function getManagedMemberAction(organizationId: string, userId: str
   if (denied) return denied;
   if (!isManagementId(organizationId) || !isManagementId(userId)) return refused("invalid_id");
   return ask("read", `/${organizationId}/members/${userId}`, { method: "GET" }, (data) => parseManagedMember(data, organizationId, userId));
+}
+
+/* Subscriptions phase 5d: one member's credits, AI runs and proposals created per month over the
+   last twelve months. Counts and totals only; recorded on the RFPilot side like the member read. */
+export async function getManagedMemberUsageAction(organizationId: string, userId: string): Promise<ManagementResult<MemberUsage>> {
+  const denied = await staffRefusal();
+  if (denied) return denied;
+  if (!isManagementId(organizationId) || !isManagementId(userId)) return refused("invalid_id");
+  return ask("read", `/${organizationId}/members/${userId}/usage`, { method: "GET" }, (data) => parseMemberUsage(data, organizationId, userId));
 }
 
 /* The organization as the block and reactivate pages show it: its name (stated in the review, and

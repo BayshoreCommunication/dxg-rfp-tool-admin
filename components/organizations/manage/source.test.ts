@@ -23,7 +23,8 @@ const everywhere = [...sourceFiles("app"), ...sourceFiles("components"), ...sour
 const links = (file: string) => read(file).match(/<Link\b[^>]*>/g) ?? [];
 
 
-const READ_ACTIONS = ["getManagedMemberAction", "getManagedOrganizationAction"];
+// getManagedMemberUsageAction: the member usage page (subscriptions phase 5d), a read.
+const READ_ACTIONS = ["getManagedMemberAction", "getManagedMemberUsageAction", "getManagedOrganizationAction"];
 // The only writes left: a block and a reactivation of the whole organization.
 const WRITE_ACTIONS = ["blockOrganizationAction", "reactivateOrganizationAction"];
 // The team page: its one read, its files. Nothing writes to a team.
@@ -41,13 +42,16 @@ describe("the staff management screens", () => {
         `${ROOT}/block/page.tsx`,
         `${ROOT}/loading.tsx`,
         `${ROOT}/members/[userId]/page.tsx`,
+        `${ROOT}/members/[userId]/usage/page.tsx`,
         `${ROOT}/reactivate/page.tsx`,
         `${COMPONENTS}/ManageChrome.tsx`,
         `${COMPONENTS}/MemberManagement.tsx`,
+        `${COMPONENTS}/MemberUsageScreen.tsx`,
         `${COMPONENTS}/OrganizationWriteScreen.tsx`,
         `${COMPONENTS}/WriteFlow.tsx`,
         `${LIB}/confirmGate.ts`,
         `${LIB}/management.ts`,
+        `${LIB}/memberUsage.ts`,
         ...TEAM_FILES,
       ].sort(),
     );
@@ -66,6 +70,7 @@ describe("the staff management screens", () => {
     for (const file of callers) expect({ file, inside: file.startsWith(PAGES) || file.startsWith(COMPONENTS) }).toEqual({ file, inside: true });
     expect(callers.sort()).toEqual([
       `${ROOT}/members/[userId]/page.tsx`,
+      `${ROOT}/members/[userId]/usage/page.tsx`,
       `${COMPONENTS}/OrganizationWriteScreen.tsx`,
       `${COMPONENTS}/WriteFlow.tsx`,
       `${ROOT}/teams/[teamId]/page.tsx`,
@@ -103,7 +108,7 @@ describe("the staff management screens", () => {
     expect(source).not.toMatch(/revalidatePath|unstable_cache|force-cache|"use cache"/);
     // Every exported action asks who is signed in before anything else.
     const bodies = source.split(/\nexport async function /).slice(1);
-    expect(bodies).toHaveLength(5);
+    expect(bodies).toHaveLength(6);
     for (const body of bodies) {
       const firstStatement = body.slice(body.indexOf("{\n") + 2).trimStart();
       expect(firstStatement.startsWith("const denied = await staffRefusal();\n  if (denied) return denied;")).toBe(true);
@@ -123,6 +128,7 @@ describe("the staff management screens", () => {
     expect(routes.sort()).toEqual(
       [
         "read /${organizationId}/members/${userId}",
+        "read /${organizationId}/members/${userId}/usage",
         'write /${organizationId}/${write === "block" ? "block" : "reactivate"}',
         "read /${organizationId}/teams/${teamId}",
       ].sort(),
@@ -155,7 +161,7 @@ describe("the staff management screens", () => {
   });
 
   it("never prefetches a recorded read: every Link into an organization page or a management page opts out", () => {
-    const recorded = /organizationAccountPath\(|organization\w+Path\(|memberManagementPath\(|sessionRenewPath\(|retryHref|teamManagementPath\(|["'`{]\/organizations\/|["'`{]\/organization-management/;
+    const recorded = /organizationAccountPath\(|organization\w+Path\(|memberManagementPath\(|memberUsagePath\(|sessionRenewPath\(|retryHref|teamManagementPath\(|["'`{]\/organizations\/|["'`{]\/organization-management/;
     let found = 0;
     for (const file of everywhere.filter((path) => /\.tsx$/.test(path))) {
       const inFeature = file.startsWith(PAGES) || file.startsWith(COMPONENTS);
@@ -186,6 +192,11 @@ describe("the staff management screens", () => {
     expect(actionsIn(`${ROOT}/members/[userId]/page.tsx`)).toEqual(["getManagedMemberAction"]);
     expect(memberPage).toMatch(/await loadMemberPage\(\{ member: getManagedMemberAction \}, organizationId, userId\)/);
     expect(memberPage.match(/getManagedMemberAction/g)).toHaveLength(2);
+    // The member usage page: the member's usage, once.
+    const usagePage = read(`${ROOT}/members/[userId]/usage/page.tsx`);
+    expect(actionsIn(`${ROOT}/members/[userId]/usage/page.tsx`)).toEqual(["getManagedMemberUsageAction"]);
+    expect(usagePage).toMatch(/await loadMemberUsagePage\(\{ usage: getManagedMemberUsageAction \}, organizationId, userId\)/);
+    expect(usagePage.match(/getManagedMemberUsageAction/g)).toHaveLength(2);
     // The block and reactivate pages: the organization, once.
     const organizationScreen = read(`${COMPONENTS}/OrganizationWriteScreen.tsx`);
     expect(actionsIn(`${COMPONENTS}/OrganizationWriteScreen.tsx`)).toEqual(["getManagedOrganizationAction"]);
@@ -193,7 +204,7 @@ describe("the staff management screens", () => {
     expect(organizationScreen.match(/getManagedOrganizationAction/g)).toHaveLength(2);
     expect(organizationScreen).toMatch(/\{organizationLabel\(organization\)\}/);
     // Every other page file only hands its address to one of those two screens.
-    const thin = sourceFiles(PAGES).filter((file) => /\/page\.tsx$/.test(file) && file !== `${ROOT}/members/[userId]/page.tsx` && !TEAM_PAGES.includes(file));
+    const thin = sourceFiles(PAGES).filter((file) => /\/page\.tsx$/.test(file) && file !== `${ROOT}/members/[userId]/page.tsx` && file !== `${ROOT}/members/[userId]/usage/page.tsx` && !TEAM_PAGES.includes(file));
     expect(thin).toEqual([`${ROOT}/block/page.tsx`, `${ROOT}/reactivate/page.tsx`]);
     for (const file of thin) {
       const source = read(file);
@@ -203,7 +214,7 @@ describe("the staff management screens", () => {
     // In the browser the flow reads nothing at all: the two actions it names are the two writes.
     expect(actionsIn(`${COMPONENTS}/WriteFlow.tsx`)).toEqual([...WRITE_ACTIONS].sort());
     // The member page and the team page are drawn on the server and send nothing.
-    for (const file of [`${COMPONENTS}/MemberManagement.tsx`, `${COMPONENTS}/TeamManagement.tsx`]) {
+    for (const file of [`${COMPONENTS}/MemberManagement.tsx`, `${COMPONENTS}/MemberUsageScreen.tsx`, `${COMPONENTS}/TeamManagement.tsx`]) {
       expect({ file, controls: /<button\b|<form\b|<input\b|onClick=|"use client"|Action\b/.test(read(file)) }).toEqual({ file, controls: false });
     }
     // No effect anywhere in the feature starts a read: the two effects kinds are focus only.
@@ -217,7 +228,7 @@ describe("the staff management screens", () => {
 
   it("renders each page for every request", () => {
     const pages = sourceFiles(PAGES).filter((file) => /\/page\.tsx$/.test(file));
-    expect(pages).toHaveLength(3 + TEAM_PAGES.length);
+    expect(pages).toHaveLength(4 + TEAM_PAGES.length);
     for (const page of pages) {
       expect({ page, dynamic: /export const dynamic = "force-dynamic";/.test(read(page)) }).toEqual({ page, dynamic: true });
       expect(read(page)).not.toMatch(/"use client"|revalidate|unstable_cache|generateStaticParams/);
@@ -313,11 +324,14 @@ describe("the staff management screens", () => {
     const page = read(`${COMPONENTS}/MemberManagement.tsx`);
     expect(page).toMatch(/<MemberSummary member=\{managed\.member\} eyebrow="Member" \/>/);
     expect(page).not.toMatch(/What you can change|Each change opens its own page/);
-    expect(page.match(/<Link\b/g)).toHaveLength(1);
+    expect(page.match(/<Link\b/g)).toHaveLength(2);
     expect(page).toMatch(/<Link href=\{organizationMembersPath\(organizationId\)\} prefetch=\{false\} className=\{linkClass\}>\s*Back to the Members list/);
+    // And the member's usage over time (phase 5d), a page of its own with its own one read.
+    expect(page).toMatch(/<Link href=\{memberUsagePath\(organizationId, managed\.member\.userId\)\} prefetch=\{false\} className=\{linkClass\}>\s*Usage over time/);
     // Nothing is sent from the member page: it has no control but that link.
     expect(page).not.toMatch(/<button\b|<form\b|<input\b|onClick=|"use client"|Action\b/);
     expect(read(`${ROOT}/members/[userId]/page.tsx`)).toMatch(/<ManageFrame organizationId=\{known\} viewOnly>/);
+    expect(read(`${ROOT}/members/[userId]/usage/page.tsx`)).toMatch(/<ManageFrame organizationId=\{known\} viewOnly>/);
   });
 
   it("uses the tested rule for the block link", () => {

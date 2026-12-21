@@ -9,7 +9,7 @@ import { auth } from "@/auth";
 import { authenticatedBackendFetch } from "@/lib/server/backendClient";
 import * as actions from "./organizationManagement";
 
-const { blockOrganizationAction, getManagedMemberAction, getManagedOrganizationAction, getManagedTeamAction, reactivateOrganizationAction } = actions;
+const { blockOrganizationAction, getManagedMemberAction, getManagedMemberUsageAction, getManagedOrganizationAction, getManagedTeamAction, reactivateOrganizationAction } = actions;
 
 const mockedFetch = jest.mocked(authenticatedBackendFetch);
 const mockedAuth = auth as unknown as jest.Mock;
@@ -83,8 +83,22 @@ const WRITES: Case[] = [
   },
 ];
 
+const TOTALS = { runs: 0, credits: 0, inputTokens: 0, outputTokens: 0, costMicros: 0 };
+const usageAnswer = () => ({
+  organizationId: ORG,
+  member: { userId: USER, name: "Dana", status: "active" },
+  from: "2026-01-01T00:00:00.000Z",
+  to: "2027-01-01T00:00:00.000Z",
+  months: [{ month: "2026-12", ...TOTALS, proposalsCreated: 0 }],
+  byFeature: [],
+  total: { ...TOTALS, proposalsCreated: 0 },
+  unpricedModels: [],
+  unratedRuns: 0,
+});
+
 const READS: Case[] = [
   { name: "member", run: (o = ORG, u = USER) => getManagedMemberAction(o, u), method: "GET", url: `${API}/members/${USER}`, answer: () => ok({ organizationId: ORG, member: member(), version: 4 }) },
+  { name: "member usage", run: (o = ORG, u = USER) => getManagedMemberUsageAction(o, u), method: "GET", url: `${API}/members/${USER}/usage`, answer: () => ok(usageAnswer()) },
   { name: "organization", run: (o = ORG) => getManagedOrganizationAction(o), method: "GET", url: API, answer: () => account() },
   { name: "team", run: (o = ORG, t = TEAM) => getManagedTeamAction(o, t), method: "GET", url: `${API}/teams/${TEAM}`, answer: () => teamAnswer() },
 ];
@@ -98,8 +112,8 @@ beforeEach(() => {
 
 describe("organization management actions", () => {
   it("covers every action the file exports", () => {
-    expect(Object.keys(actions).sort()).toEqual(["blockOrganizationAction", "getManagedMemberAction", "getManagedOrganizationAction", "getManagedTeamAction", "reactivateOrganizationAction"]);
-    expect(ALL).toHaveLength(5);
+    expect(Object.keys(actions).sort()).toEqual(["blockOrganizationAction", "getManagedMemberAction", "getManagedMemberUsageAction", "getManagedOrganizationAction", "getManagedTeamAction", "reactivateOrganizationAction"]);
+    expect(ALL).toHaveLength(6);
   });
 
   it.each(ALL)("$name: makes exactly one request, to its own route, uncached", async ({ run, method, url, body, answer }) => {
@@ -154,7 +168,7 @@ describe("every id is checked before the backend is asked", () => {
     expect(mockedFetch).not.toHaveBeenCalled();
   });
 
-  it.each(ALL.filter(({ name }) => name === "member"))("$name: refuses a member id that is not one", async ({ run }) => {
+  it.each(ALL.filter(({ name }) => name.startsWith("member")))("$name: refuses a member id that is not one", async ({ run }) => {
     for (const id of BAD) await expect(run(ORG, id)).resolves.toMatchObject({ ok: false, failure: "invalid_id" });
     for (const id of [null, 12, {}]) await expect(run(ORG, id as unknown as string)).resolves.toMatchObject({ ok: false, failure: "invalid_id" });
     expect(mockedFetch).not.toHaveBeenCalled();
@@ -257,6 +271,22 @@ describe("every status and refusal code becomes a fixed kind, never the backend'
       const result = await getManagedMemberAction(ORG, USER);
       expect(result).toMatchObject({ ok: false, failure, code: code ?? null });
       expect(JSON.stringify(result)).not.toMatch(/BACKEND|mongodb/);
+    }
+  });
+
+  it("maps the member usage read's refusals like the member read's", async () => {
+    const READ_CODES: Array<[number, string | undefined, string]> = [
+      [404, "MEMBER_NOT_FOUND", "member_not_found"],
+      [404, "ORGANIZATION_NOT_FOUND", "organization_not_found"],
+      [409, "ORGANIZATION_NOT_MANAGEABLE", "organization_not_manageable"],
+      [404, undefined, "not_available"],
+      [429, undefined, "rate_limited"],
+      [500, "STAFF_MEMBERS_INTERNAL_ERROR", "unavailable"],
+    ];
+    for (const [status, code, failure] of READ_CODES) {
+      mockedFetch.mockResolvedValue(refusal(status, code));
+      const result = await getManagedMemberUsageAction(ORG, USER);
+      expect(result).toMatchObject({ ok: false, failure, code: code ?? null });
     }
   });
 
