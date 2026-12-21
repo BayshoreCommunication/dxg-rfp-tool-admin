@@ -15,6 +15,7 @@ import {
   type AiProviderAttempt,
   type AssistantQualityFilters,
 } from "@/app/actions/aiOperations";
+import Link from "next/link";
 import AdminPageHeader from "@/components/layout/AdminPageHeader";
 import AssistantQualitySection from "./AssistantQualitySection";
 import OnboardingFunnelSection from "./OnboardingFunnelSection";
@@ -137,6 +138,11 @@ export default async function AiOperationsPage({
           </div>
         }
       />
+
+      {/* Platform AI cost (subscriptions phase 5f): its read is recorded on the RFPilot side, so never prefetched. */}
+      <Link href="/ai-operations/cost" prefetch={false} className="mt-4 inline-block text-sm font-semibold text-[#008f96] underline-offset-2 hover:underline">
+        AI cost across every organization
+      </Link>
 
       {loadErrors.length > 0 && (
         <div role="alert" className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100">

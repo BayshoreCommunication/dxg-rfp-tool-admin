@@ -112,6 +112,12 @@ npm run ci           # lint -> type-check -> test -> build (what .github/workflo
   limited to 30 per 15 minutes: one read per page view, no caching, `prefetch={false}` on the link
   into it, and each organization links to its Usage and billing tab with `prefetch={false}`.
   Read-only: nothing on the page dismisses, sends or changes an alert.
+- **AI cost** (`/ai-operations/cost`, subscriptions phase 5f, linked from AI operations):
+  `app/actions/platformAiCost.ts`, `lib/aiCost/platformCost.ts`, `components/ai/PlatformAiCostScreen.tsx`.
+  Tokens and provider cost across every organization by day, model and feature, over 7, 30 or 90
+  days (`?days=`, anything else is 30). Sums only: no organization is named. Each read is recorded
+  in the staff organization and limited to 30 per 15 minutes, so one read per page view, no
+  caching, and `prefetch={false}` on the link into it and on the period links.
 - Shared pieces: `components/shared/pageList.ts` (`buildPageList`, the pager's page numbers),
   `components/shared/ClientSearchForm.tsx` (the search box that navigates on its own; never used
   in the content browser) and `lib/confirmedSubmit.ts` (the gate under
