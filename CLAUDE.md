@@ -68,12 +68,15 @@ npm run ci           # lint -> type-check -> test -> build (what .github/workflo
   deactivation, reactivation, reassignment of proposals, change of teams or ownership move, and
   no team create, rename, archive, member or manager change. Those pages, components and server
   actions were removed, not hidden; their addresses are a 404. Pages are under
-  `/organization-management/[organizationId]/`: `members/[userId]` and `teams/[teamId]` (both
-  view only, with no control), and `block` and `reactivate` for the organization. Code:
-  `app/actions/organizationManagement.ts` (five actions: `getManagedMemberAction`,
+  `/organization-management/[organizationId]/`: `members/[userId]`, `members/[userId]/usage` (the
+  member's proposals created, credits, AI runs and AI cost per month over twelve months, counts only;
+  subscriptions phase 5d) and `teams/[teamId]` (all view only, with no control), and `block` and
+  `reactivate` for the organization. Code:
+  `app/actions/organizationManagement.ts` (six actions: `getManagedMemberAction`,
+  `getManagedMemberUsageAction`,
   `getManagedTeamAction`, `getManagedOrganizationAction`, `blockOrganizationAction`,
   `reactivateOrganizationAction`), `lib/organizationManagement/` (`management.ts`,
-  `lib/organizationManagement/teams.ts`, `confirmGate.ts`; pure, tested) and
+  `lib/organizationManagement/teams.ts`, `memberUsage.ts`, `confirmGate.ts`; pure, tested) and
   `components/organizations/manage/`.
   - **The guard:** `app/actions/staffViewOnly.test.ts` fails when an action for a member or team
     write is exported again, when any source names one of the removed backend write routes with
